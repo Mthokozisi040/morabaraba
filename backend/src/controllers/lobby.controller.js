@@ -105,6 +105,11 @@ async function declineChallenge(req, res) {
       req.clerkUserId
     );
 
+    const io = req.app.get("io");
+    if (io) {
+      io.emit("lobby:challenge:updated", { challengeId: req.params.challengeId, status: "declined" });
+    }
+
     return successResponse(res, { challenge });
   } catch (error) {
     return handleError(res, error);
@@ -117,6 +122,11 @@ async function cancelChallenge(req, res) {
       req.params.challengeId,
       req.clerkUserId
     );
+
+    const io = req.app.get("io");
+    if (io) {
+      io.emit("lobby:challenge:updated", { challengeId: req.params.challengeId, status: "cancelled" });
+    }
 
     return successResponse(res, { challenge });
   } catch (error) {

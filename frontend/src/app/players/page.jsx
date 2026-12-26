@@ -134,7 +134,12 @@ export default function PlayersPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#151515]">
-                          {p.display_name || p.username}
+                          <Link
+                            href={`/players/${encodeURIComponent(p.username)}`}
+                            className="hover:text-[#244634] hover:underline"
+                          >
+                            {p.display_name || p.username}
+                          </Link>
                         </h2>
                         <p className="text-xs text-[#5f5f59]">
                           @{p.username}

@@ -14,6 +14,10 @@ const {
   getOrCreateUser,
 } = require("./user.service");
 
+const {
+  recordFinishedGameResult,
+} = require("./rating.service");
+
 /*
  * Create a new game.
  *
@@ -155,8 +159,17 @@ async function makeMove(
   gameId,
   action
 ) {
-  const currentState =
-    await getGame(gameId);
+  const existingRecord =
+    await repository.findGameByPublicId(gameId);
+
+  if (!existingRecord) {
+    const error = new Error("Game not found.");
+    error.code = "GAME_NOT_FOUND";
+    throw error;
+  }
+
+  const currentState = existingRecord.game_state;
+  const wasActive = currentState.status === "active";
 
   const updatedState =
     applyAction(
@@ -164,8 +177,27 @@ async function makeMove(
       action
     );
 
+  const isNowOver =
+    updatedState.status === "finished" ||
+    updatedState.status === "draw";
+
+  let meta = {};
+  if (wasActive && isNowOver) {
+    const resultInfo = await recordFinishedGameResult({
+      gameRecord: existingRecord,
+      state: updatedState,
+    });
+    if (resultInfo) {
+      meta.winnerUserId = resultInfo.winnerUserId;
+      if (resultInfo.ratingChanges) {
+        updatedState.ratingChanges = resultInfo.ratingChanges;
+      }
+    }
+  }
+
   await repository.updateGame(
-    updatedState
+    updatedState,
+    meta
   );
 
   return updatedState;

@@ -269,6 +269,141 @@ router.get("/achievements", (req, res) => {
   return successResponse(res, { achievements: ACHIEVEMENTS });
 });
 
+// Public: Player profile summary (no private identifiers)
+router.get("/players/:username", async (req, res, next) => {
+  try {
+    const targetUsername = String(req.params.username || "").trim();
+    if (!targetUsername) {
+      return errorResponse(res, "INVALID_USERNAME", "Username is required.", 400);
+    }
+
+    let user = null;
+    const dbRes = await pool.query(
+      `
+        SELECT
+          u.id,
+          u.clerk_user_id,
+          u.username,
+          u.display_name,
+          u.country,
+          u.avatar_url,
+          u.created_at,
+          p.bio,
+          COALESCE(p.current_streak, 0) AS current_streak,
+          COALESCE(p.best_streak, 0) AS best_streak,
+          COALESCE(p.games_played, r.games_played, 0) AS games_played,
+          COALESCE(p.wins, r.wins, 0) AS wins,
+          COALESCE(p.losses, r.losses, 0) AS losses,
+          COALESCE(p.draws, r.draws, 0) AS draws,
+          COALESCE(r.rating, 1200) AS rating,
+          COALESCE(r.highest_rating, r.rating, 1200) AS highest_rating
+        FROM users u
+        LEFT JOIN profiles p ON p.user_id = u.id
+        LEFT JOIN ratings r ON r.user_id = u.id
+        WHERE LOWER(u.username) = LOWER($1)
+        LIMIT 1
+      `,
+      [targetUsername]
+    );
+    user = dbRes.rows[0] || null;
+
+    if (!user) {
+      const seed = SEED_LEADERBOARD.find(
+        (p) => p.username.toLowerCase() === targetUsername.toLowerCase()
+      );
+      if (!seed) {
+        return errorResponse(res, "PLAYER_NOT_FOUND", "Player not found.", 404);
+      }
+      return successResponse(res, {
+        player: {
+          username: seed.username,
+          display_name: seed.display_name,
+          country: seed.country,
+          bio: `Competitive Morabaraba player from ${seed.country}.`,
+          rating: seed.rating,
+          highest_rating: seed.rating + 35,
+          current_streak: 2,
+          best_streak: 5,
+          games_played: seed.games_played,
+          wins: seed.wins,
+          losses: seed.losses,
+          draws: seed.draws,
+          created_at: null,
+        },
+        ratingHistory: [],
+        recentGames: [],
+      });
+    }
+
+    let ratingHistory = [];
+    let recentGames = [];
+
+    try {
+      const rh = await pool.query(
+        `SELECT previous_rating, rating_change, new_rating, created_at FROM rating_history WHERE user_id = $1 ORDER BY created_at DESC LIMIT 15`,
+        [user.id]
+      );
+      ratingHistory = rh.rows || [];
+    } catch {
+      ratingHistory = [];
+    }
+
+    try {
+      const gamesRes = await pool.query(
+        `SELECT public_id, game_type, status, phase, move_number, result_reason, created_at, game_state FROM games ORDER BY created_at DESC`
+      );
+      recentGames = (gamesRes.rows || [])
+        .filter((g) => {
+          const players = g.game_state?.players || {};
+          return (
+            players.white === user.clerk_user_id ||
+            players.black === user.clerk_user_id
+          );
+        })
+        .slice(0, 10)
+        .map((g) => ({
+          publicId: g.public_id,
+          gameType: g.game_type || g.game_state?.gameType || "casual",
+          status: g.status,
+          moveNumber: g.move_number,
+          winner: g.game_state?.winner || null,
+          resultReason: g.result_reason || g.game_state?.resultReason || null,
+          createdAt: g.created_at,
+          playerColor:
+            g.game_state?.players?.white === user.clerk_user_id
+              ? "white"
+              : "black",
+          moveHistory: g.game_state?.moveHistory || [],
+        }));
+    } catch {
+      recentGames = [];
+    }
+
+    return successResponse(res, {
+      player: {
+        username: user.username,
+        display_name: user.display_name,
+        country: user.country,
+        avatar_url: user.avatar_url || null,
+        bio: user.bio || null,
+        rating: user.rating ?? 1200,
+        highest_rating: user.highest_rating ?? user.rating ?? 1200,
+        current_streak: user.current_streak ?? 0,
+        best_streak: user.best_streak ?? 0,
+        games_played: user.games_played ?? 0,
+        wins: user.wins ?? 0,
+        losses: user.losses ?? 0,
+        draws: user.draws ?? 0,
+        created_at: user.created_at || null,
+      },
+      ratingHistory,
+      recentGames,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Auth required: Match history for replays
 router.get("/history", requireAuth, async (req, res, next) => {
   try {

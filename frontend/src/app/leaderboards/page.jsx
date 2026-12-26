@@ -192,9 +192,12 @@ export default function LeaderboardsPage() {
                           #{p.rank}
                         </td>
                         <td className="px-5 py-4">
-                          <p className="font-[family-name:var(--font-plus-jakarta)] font-semibold text-[#151515]">
+                          <Link
+                            href={`/players/${encodeURIComponent(p.username)}`}
+                            className="font-[family-name:var(--font-plus-jakarta)] font-semibold text-[#151515] hover:text-[#244634] hover:underline"
+                          >
                             {p.display_name || p.username}
-                          </p>
+                          </Link>
                           <p className="text-xs text-[#5f5f59]">@{p.username}</p>
                         </td>
                         <td className="px-5 py-4 text-[#5f5f59]">

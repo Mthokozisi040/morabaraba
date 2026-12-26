@@ -16,6 +16,8 @@ function createInMemoryPool() {
     ratings: new Map(),
     games: new Map(),
     game_players: [],
+    game_moves: [],
+    rating_history: [],
     game_challenges: new Map(),
     matchmaking_queue: new Map(),
   };
@@ -81,6 +83,8 @@ function createInMemoryPool() {
     return {
       ...user,
       bio: profile.bio ?? null,
+      current_streak: profile.current_streak ?? 0,
+      best_streak: profile.best_streak ?? 0,
       games_played: profile.games_played ?? 0,
       wins: profile.wins ?? 0,
       losses: profile.losses ?? 0,
@@ -120,6 +124,18 @@ function createInMemoryPool() {
       const clerkId = params[0];
       const user = Array.from(tables.users.values()).find(
         (u) => u.clerk_user_id === clerkId
+      );
+      const hydrated = hydrateUser(user);
+      return { rows: hydrated ? [hydrated] : [], rowCount: hydrated ? 1 : 0 };
+    }
+
+    if (
+      upper.includes("FROM USERS U") &&
+      upper.includes("LOWER(U.USERNAME) = LOWER($1)")
+    ) {
+      const target = String(params[0] || "").toLowerCase();
+      const user = Array.from(tables.users.values()).find(
+        (u) => String(u.username || "").toLowerCase() === target
       );
       const hydrated = hydrateUser(user);
       return { rows: hydrated ? [hydrated] : [], rowCount: hydrated ? 1 : 0 };
@@ -261,6 +277,64 @@ function createInMemoryPool() {
         rows: r ? [{ rating: r.rating }] : [],
         rowCount: r ? 1 : 0,
       };
+    }
+
+    if (upper.startsWith("SELECT * FROM RATINGS WHERE USER_ID = $1")) {
+      const r = tables.ratings.get(params[0]);
+      return { rows: r ? [r] : [], rowCount: r ? 1 : 0 };
+    }
+
+    if (upper.startsWith("UPDATE RATINGS SET")) {
+      const r = tables.ratings.get(params[0]) || { user_id: params[0] };
+      r.rating = params[1];
+      r.highest_rating = params[2];
+      r.games_played = params[3];
+      r.wins = params[4];
+      r.losses = params[5];
+      r.draws = params[6];
+      r.updated_at = nowIso();
+      tables.ratings.set(params[0], r);
+      return { rows: [r], rowCount: 1 };
+    }
+
+    if (upper.startsWith("SELECT * FROM PROFILES WHERE USER_ID = $1")) {
+      const p = tables.profiles.get(params[0]);
+      return { rows: p ? [p] : [], rowCount: p ? 1 : 0 };
+    }
+
+    if (upper.startsWith("UPDATE PROFILES SET")) {
+      const p = tables.profiles.get(params[0]) || { user_id: params[0], bio: null, created_at: nowIso() };
+      p.current_streak = params[1];
+      p.best_streak = params[2];
+      p.games_played = params[3];
+      p.wins = params[4];
+      p.losses = params[5];
+      p.draws = params[6];
+      p.updated_at = nowIso();
+      tables.profiles.set(params[0], p);
+      return { rows: [p], rowCount: 1 };
+    }
+
+    if (upper.startsWith("INSERT INTO RATING_HISTORY")) {
+      const entry = {
+        id: uuid(),
+        user_id: params[0],
+        game_id: params[1],
+        previous_rating: params[2],
+        rating_change: params[3],
+        new_rating: params[4],
+        created_at: nowIso(),
+      };
+      tables.rating_history.push(entry);
+      return { rows: [entry], rowCount: 1 };
+    }
+
+    if (upper.includes("FROM RATING_HISTORY") && upper.includes("USER_ID = $1")) {
+      const rows = tables.rating_history
+        .filter((h) => h.user_id === params[0])
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, 15);
+      return { rows, rowCount: rows.length };
     }
 
     // CHALLENGES
@@ -458,7 +532,7 @@ function createInMemoryPool() {
       const game = {
         id: uuid(),
         public_id: params[0],
-        game_type: params[1],
+        game_type: params[1] || "casual",
         status: params[2],
         phase: params[3],
         current_player: params[4],
@@ -466,9 +540,9 @@ function createInMemoryPool() {
           typeof params[5] === "string" ? JSON.parse(params[5]) : params[5],
         game_state:
           typeof params[6] === "string" ? JSON.parse(params[6]) : params[6],
-        time_control_seconds: null,
-        player_one_time_ms: null,
-        player_two_time_ms: null,
+        time_control_seconds: params[9] ?? null,
+        player_one_time_ms: params[10] ?? null,
+        player_two_time_ms: params[11] ?? null,
         move_number: params[7] ?? 0,
         winner_user_id: null,
         result_reason: null,
@@ -502,6 +576,11 @@ function createInMemoryPool() {
       return { rows: [], rowCount: 2 };
     }
 
+    if (upper.startsWith("SELECT * FROM GAME_PLAYERS WHERE GAME_ID = $1")) {
+      const rows = tables.game_players.filter((gp) => gp.game_id === params[0]);
+      return { rows, rowCount: rows.length };
+    }
+
     if (upper.startsWith("SELECT * FROM GAMES WHERE PUBLIC_ID = $1")) {
       const g = tables.games.get(params[0]);
       return { rows: g ? [g] : [], rowCount: g ? 1 : 0 };
@@ -519,8 +598,28 @@ function createInMemoryPool() {
         typeof params[5] === "string" ? JSON.parse(params[5]) : params[5];
       g.move_number = params[6];
       g.finished_at = params[7];
+      if (params.length > 8 && params[8] !== undefined) {
+        g.winner_user_id = params[8];
+      }
+      if (params.length > 9 && params[9] !== undefined) {
+        g.result_reason = params[9];
+      }
       g.updated_at = nowIso();
       return { rows: [g], rowCount: 1 };
+    }
+
+    if (upper.startsWith("INSERT INTO GAME_MOVES")) {
+      const move = {
+        id: tables.game_moves.length + 1,
+        game_id: params[0],
+        move_number: params[1],
+        user_id: params[2],
+        action_type: params[3],
+        action_data: params[4],
+        created_at: nowIso(),
+      };
+      tables.game_moves.push(move);
+      return { rows: [move], rowCount: 1 };
     }
 
     if (upper.startsWith("DELETE FROM GAMES WHERE PUBLIC_ID = $1")) {

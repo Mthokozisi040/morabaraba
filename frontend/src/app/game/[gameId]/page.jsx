@@ -20,6 +20,7 @@ import {
   getAvailableCaptureTargets,
   getLegalMoves,
   getProtectedPositions,
+  replayMoves,
 } from "morabaraba-game-engine";
 import { SignInButton, useAuth } from "../../../lib/auth";
 import { createSocket } from "../../../lib/socket";
@@ -42,7 +43,13 @@ export default function OnlineGamePage() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [showReplay, setShowReplay] = useState(false);
+  const [scrubberStep, setScrubberStep] = useState(null);
   const socketRef = useRef(null);
+  const soundEnabledRef = useRef(true);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn || !gameId) return;
@@ -70,6 +77,7 @@ export default function OnlineGamePage() {
         if (payload?.game) {
           setGame(payload.game);
           setSelectedPos(null);
+          setScrubberStep(null);
           setErrorMsg("");
         }
         if (payload?.playerColor) {
@@ -80,11 +88,11 @@ export default function OnlineGamePage() {
 
       socket.on("game:move", (payload) => {
         if (payload?.action?.type === ACTIONS.CAPTURE) {
-          playSound("capture", true);
+          playSound("capture", soundEnabledRef.current);
         } else if (payload?.game?.pendingCapture) {
-          playSound("mill", true);
+          playSound("mill", soundEnabledRef.current);
         } else {
-          playSound("move", true);
+          playSound("move", soundEnabledRef.current);
         }
       });
 
@@ -97,13 +105,14 @@ export default function OnlineGamePage() {
       socket.on("game:finished", (payload) => {
         if (payload?.game) {
           setGame(payload.game);
-          playSound("win", true);
+          setScrubberStep(null);
+          playSound("win", soundEnabledRef.current);
         }
       });
 
       socket.on("game:error", (payload) => {
         setErrorMsg(payload?.message || "Server rejected move.");
-        playSound("error", true);
+        playSound("error", soundEnabledRef.current);
       });
     }
 
@@ -114,8 +123,19 @@ export default function OnlineGamePage() {
     };
   }, [isLoaded, isSignedIn, gameId, getToken]);
 
+  const snapshots = useMemo(
+    () => replayMoves(game?.moveHistory || []),
+    [game]
+  );
+
+  const displayGame =
+    scrubberStep !== null && snapshots[scrubberStep]
+      ? snapshots[scrubberStep]
+      : game;
+
   const isMyTurn = Boolean(
     game &&
+      scrubberStep === null &&
       playerColor &&
       game.status === GAME_STATUS.ACTIVE &&
       game.currentPlayer === playerColor
@@ -305,14 +325,14 @@ export default function OnlineGamePage() {
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
           <MorabarabaBoard
-            board={game.board}
-            currentPlayer={game.currentPlayer}
-            selectedPos={selectedPos}
-            legalTargets={legalTargets}
-            captureTargets={captureTargets}
-            protectedPositions={protectedPositions}
-            highlightedMill={game.lastFormedMill}
-            lastMove={game.lastMove}
+            board={displayGame.board}
+            currentPlayer={displayGame.currentPlayer}
+            selectedPos={scrubberStep === null ? selectedPos : null}
+            legalTargets={scrubberStep === null ? legalTargets : []}
+            captureTargets={scrubberStep === null ? captureTargets : []}
+            protectedPositions={scrubberStep === null ? protectedPositions : []}
+            highlightedMill={displayGame.lastFormedMill}
+            lastMove={displayGame.lastMove}
             interactive={isMyTurn}
             showCoords
             flipped={flipped}
@@ -345,13 +365,30 @@ export default function OnlineGamePage() {
                 </p>
               )}
               {game.status !== GAME_STATUS.ACTIVE && (
-                <button
-                  type="button"
-                  onClick={() => setShowReplay(true)}
-                  className="mt-4 w-full rounded-lg bg-[#244634] px-4 py-2 text-xs font-semibold text-white"
-                >
-                  Review replay
-                </button>
+                <div className="mt-3 space-y-2 border-t border-[#eeeee7] pt-3">
+                  {game.resultReason && (
+                    <p className="text-xs text-[#5f5f59]">
+                      Reason: {game.resultReason}
+                    </p>
+                  )}
+                  {game.ratingChanges?.[playerColor] && (
+                    <p className="font-[family-name:var(--font-jetbrains-mono)] text-xs font-semibold tabular-nums text-[#244634]">
+                      Rating: {game.ratingChanges[playerColor].previousRating} →{" "}
+                      {game.ratingChanges[playerColor].newRating} (
+                      {game.ratingChanges[playerColor].change >= 0
+                        ? `+${game.ratingChanges[playerColor].change}`
+                        : game.ratingChanges[playerColor].change}
+                      )
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowReplay(true)}
+                    className="w-full rounded-lg bg-[#244634] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1c3829]"
+                  >
+                    Review replay
+                  </button>
+                </div>
               )}
             </div>
 
@@ -363,38 +400,55 @@ export default function OnlineGamePage() {
                 <div className="flex justify-between">
                   <span>White</span>
                   <span>
-                    Hand {game.piecesRemaining?.white ?? 0} · Board{" "}
-                    {game.piecesOnBoard?.white ?? 0}
+                    Hand {displayGame.piecesRemaining?.white ?? 0} · Board{" "}
+                    {displayGame.piecesOnBoard?.white ?? 0}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span>Black</span>
                   <span>
-                    Hand {game.piecesRemaining?.black ?? 0} · Board{" "}
-                    {game.piecesOnBoard?.black ?? 0}
+                    Hand {displayGame.piecesRemaining?.black ?? 0} · Board{" "}
+                    {displayGame.piecesOnBoard?.black ?? 0}
                   </span>
                 </div>
               </div>
             </div>
 
             <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
-              <h3 className="mb-3 text-xs font-semibold text-[#5f5f59]">
-                Move history
-              </h3>
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-[#5f5f59]">
+                  Move history
+                </h3>
+                {scrubberStep !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setScrubberStep(null)}
+                    className="text-xs font-semibold text-[#244634] hover:underline"
+                  >
+                    Return to live
+                  </button>
+                )}
+              </div>
               <div className="max-h-60 space-y-1 overflow-y-auto">
                 {(game.moveHistory || []).length === 0 ? (
                   <p className="text-xs text-[#5f5f59]">Waiting for first move.</p>
                 ) : (
                   game.moveHistory.map((m, idx) => (
-                    <div
+                    <button
                       key={`${idx}-${m.type}`}
-                      className="flex justify-between rounded px-2 py-1 text-xs font-[family-name:var(--font-jetbrains-mono)] tabular-nums"
+                      type="button"
+                      onClick={() => setScrubberStep(idx + 1)}
+                      className={`flex w-full justify-between rounded px-2 py-1 text-xs font-[family-name:var(--font-jetbrains-mono)] tabular-nums transition-colors ${
+                        scrubberStep === idx + 1
+                          ? "bg-[#244634] font-semibold text-white"
+                          : "text-[#151515] hover:bg-[#f5f5f0]"
+                      }`}
                     >
-                      <span className="text-[#5f5f59]">
+                      <span className={scrubberStep === idx + 1 ? "text-white/75" : "text-[#5f5f59]"}>
                         {idx + 1}. {m.player === "white" ? "W" : "B"}
                       </span>
                       <span>{formatMoveNotation(m)}</span>
-                    </div>
+                    </button>
                   ))
                 )}
               </div>

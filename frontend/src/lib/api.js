@@ -127,6 +127,13 @@ export function getAchievements() {
   return request("/api/platform/achievements", null);
 }
 
+export function getPublicPlayerProfile(username) {
+  return request(
+    `/api/platform/players/${encodeURIComponent(username)}`,
+    null
+  );
+}
+
 export function getMatchHistory(getToken) {
   return request("/api/platform/history", getToken);
 }

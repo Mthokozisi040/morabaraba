@@ -91,6 +91,7 @@ export default function LobbyClient() {
         socket.on("lobby:state", (data) => setLobby(data));
         socket.on("lobby:connected", () => socket.emit("lobby:refresh"));
         socket.on("lobby:challenge", () => loadLobby());
+        socket.on("lobby:challenge:updated", () => loadLobby());
         socket.on("lobby:challenge:accepted", (payload) => {
           loadLobby();
           if (payload?.game?.gameId) {
@@ -341,13 +342,28 @@ export default function LobbyClient() {
               </p>
             </div>
 
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center gap-4">
               <div>
                 <p className="text-xs text-white/60">Rating</p>
                 <p className="font-[family-name:var(--font-jetbrains-mono)] text-2xl font-bold tabular-nums">
                   {rating}
                 </p>
               </div>
+              <label className="block">
+                <span className="sr-only">Quick Play time control</span>
+                <select
+                  value={timeControl}
+                  onChange={(e) => setTimeControl(Number(e.target.value))}
+                  className="rounded-lg bg-white/10 px-3 py-2.5 text-sm font-medium text-white outline-none hover:bg-white/15 focus:ring-2 focus:ring-[#e9c878]"
+                >
+                  <option value={60} className="text-[#151515]">1 min</option>
+                  <option value={180} className="text-[#151515]">3 min</option>
+                  <option value={300} className="text-[#151515]">5 min</option>
+                  <option value={600} className="text-[#151515]">10 min</option>
+                  <option value={900} className="text-[#151515]">15 min</option>
+                  <option value={1800} className="text-[#151515]">30 min</option>
+                </select>
+              </label>
               <button
                 type="button"
                 onClick={() =>

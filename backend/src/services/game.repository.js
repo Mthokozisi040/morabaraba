@@ -79,7 +79,10 @@ async function createGame(
             board_state,
             game_state,
             move_number,
-            started_at
+            started_at,
+            time_control_seconds,
+            player_one_time_ms,
+            player_two_time_ms
           )
           VALUES (
             $1,
@@ -90,13 +93,16 @@ async function createGame(
             $6::jsonb,
             $7::jsonb,
             $8,
-            $9
+            $9,
+            $10,
+            $11,
+            $12
           )
           RETURNING *;
         `,
         [
           data.publicId,
-          "casual",
+          game.gameType || "casual",
           data.status,
           data.phase,
           data.currentPlayer,
@@ -108,6 +114,9 @@ async function createGame(
           ),
           data.moveNumber,
           data.startedAt,
+          game.timeControl ?? null,
+          game.clocks?.whiteMs ?? null,
+          game.clocks?.blackMs ?? null,
         ]
       );
 
@@ -176,7 +185,8 @@ async function findGameByPublicId(
  * Update authoritative game state.
  */
 async function updateGame(
-  game
+  game,
+  meta = {}
 ) {
   const data =
     stateToDatabase(game);
@@ -193,6 +203,8 @@ async function updateGame(
           game_state = $6::jsonb,
           move_number = $7,
           finished_at = $8,
+          winner_user_id = COALESCE($9, winner_user_id),
+          result_reason = COALESCE($10, result_reason),
           updated_at = NOW()
         WHERE public_id = $1
         RETURNING *;
@@ -210,6 +222,8 @@ async function updateGame(
         ),
         data.moveNumber,
         data.finishedAt,
+        meta.winnerUserId ?? null,
+        game.resultReason ?? null,
       ]
     );
 
