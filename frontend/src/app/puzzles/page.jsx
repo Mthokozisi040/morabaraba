@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   ACTIONS,
+  DEFAULT_RULES,
   GAME_STATUS,
   PHASES,
   PLAYERS,
@@ -43,6 +44,7 @@ function buildStateFromPuzzle(puzzle) {
     piecesRemaining: { ...puzzle.setup.piecesRemaining },
     piecesOnBoard: { ...puzzle.setup.piecesOnBoard },
     board: cloneBoard(puzzle.setup.board),
+    rules: { ...DEFAULT_RULES },
     winner: null,
     isDraw: false,
   };

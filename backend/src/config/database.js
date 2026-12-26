@@ -5,6 +5,127 @@ const env = require("./env");
 
 const isMockDatabase = !env.databaseUrl;
 
+const DEFAULT_TOURNAMENTS = [
+  {
+    id: "tourn-savanna-open",
+    name: "Savanna Open Championship",
+    format: "Swiss · 5 rounds",
+    time_control: "10 min",
+    start_date: "2027-01-09T14:00:00Z",
+    status: "Open",
+    max_players: 64,
+    description: "Open championship welcoming players across Southern Africa and worldwide.",
+    seedMembers: ["seed-thabo", "seed-kagiso", "seed-naledi"],
+  },
+  {
+    id: "tourn-weekend-blitz",
+    name: "Weekend Blitz Arena",
+    format: "Arena · 60 min",
+    time_control: "3 min",
+    start_date: "2027-01-03T18:00:00Z",
+    status: "Open",
+    max_players: 128,
+    description: "Fast-paced 3-minute blitz battles for quick tactical sharpening.",
+    seedMembers: ["seed-kagiso", "seed-lerato"],
+  },
+  {
+    id: "tourn-grand-align",
+    name: "Southern Africa Masters",
+    format: "Knockout · 16 players",
+    time_control: "15 min",
+    start_date: "2027-01-18T16:00:00Z",
+    status: "Upcoming",
+    max_players: 16,
+    description: "Invitational bracket featuring top rated Morabaraba tacticians.",
+    seedMembers: ["seed-thabo", "seed-naledi", "seed-sipho"],
+  },
+];
+
+const DEFAULT_CLUBS = [
+  {
+    id: "club-jozi-tacticians",
+    name: "Johannesburg Tacticians",
+    region: "South Africa",
+    description: "Weekly strategy sessions, double-mill study, and friendly ladders.",
+    seedMembers: ["seed-thabo", "seed-naledi", "seed-lerato"],
+  },
+  {
+    id: "club-gaborone-guild",
+    name: "Gaborone Board Guild",
+    region: "Botswana",
+    description: "Dedicated to classic diagonal Morabaraba and endgame precision.",
+    seedMembers: ["seed-kagiso", "seed-sipho"],
+  },
+  {
+    id: "club-maseru-masters",
+    name: "Maseru Heritage Club",
+    region: "Lesotho",
+    description: "Teaching new players traditional rules and hosting monthly opens.",
+    seedMembers: ["seed-thabo", "seed-kagiso", "seed-amara"],
+  },
+  {
+    id: "club-world-endgame",
+    name: "Flying Phase Specialists",
+    region: "International",
+    description: "Focused on three-piece flying escapes and zugzwang traps.",
+    seedMembers: ["seed-lerato", "seed-amara"],
+  },
+];
+
+const DEFAULT_ACHIEVEMENTS = [
+  {
+    id: "first-mill",
+    title: "First Alignment",
+    category: "Gameplay",
+    description: "Form your first mill of three connected pieces.",
+    requirement: "1 mill formed",
+  },
+  {
+    id: "diagonal-strike",
+    title: "Diagonal Tactician",
+    category: "Strategy",
+    description: "Complete a mill along one of the four corner diagonal rays.",
+    requirement: "1 diagonal mill",
+  },
+  {
+    id: "flying-save",
+    title: "Sky Escape",
+    category: "Endgame",
+    description: "Win or draw a match after entering the three-piece flying phase.",
+    requirement: "Survive flying phase",
+  },
+  {
+    id: "puzzle-solver",
+    title: "Sharp Eye",
+    category: "Training",
+    description: "Solve 3 tactical Morabaraba puzzles in the Puzzle arena.",
+    requirement: "3 puzzles solved",
+  },
+  {
+    id: "beat-hard",
+    title: "Iron Discipline",
+    category: "AI Challenge",
+    description: "Defeat the Align It AI on Hard difficulty or higher.",
+    requirement: "Win vs Hard+",
+  },
+  {
+    id: "ten-games",
+    title: "Seasoned Competitor",
+    category: "Milestone",
+    description: "Complete 10 rated or casual matches on Align It.",
+    requirement: "10 matches played",
+  },
+];
+
+const SEED_PLAYERS = [
+  { id: "seed-thabo", clerk: "user_seed_thabo", username: "thabo_m", display_name: "Thabo Mokoena", country: "South Africa", rating: 1842, wins: 49, losses: 14, draws: 5, streak: 4, bestStreak: 9 },
+  { id: "seed-kagiso", clerk: "user_seed_kagiso", username: "kagiso_k", display_name: "Kagiso Kgosi", country: "Botswana", rating: 1795, wins: 37, losses: 13, draws: 4, streak: 2, bestStreak: 7 },
+  { id: "seed-naledi", clerk: "user_seed_naledi", username: "naledi_s", display_name: "Naledi Sithole", country: "South Africa", rating: 1730, wins: 39, losses: 18, draws: 4, streak: 1, bestStreak: 6 },
+  { id: "seed-lerato", clerk: "user_seed_lerato", username: "lerato_p", display_name: "Lerato Phiri", country: "Lesotho", rating: 1684, wins: 26, losses: 14, draws: 3, streak: 3, bestStreak: 5 },
+  { id: "seed-sipho", clerk: "user_seed_sipho", username: "sipho_n", display_name: "Sipho Nkosi", country: "Zimbabwe", rating: 1612, wins: 22, losses: 15, draws: 2, streak: 0, bestStreak: 4 },
+  { id: "seed-amara", clerk: "user_seed_amara", username: "amara_d", display_name: "Amara Diallo", country: "Senegal", rating: 1558, wins: 18, losses: 12, draws: 2, streak: 1, bestStreak: 4 },
+];
+
 function createInMemoryPool() {
   console.warn(
     "[DATABASE] DATABASE_URL is not configured — using in-memory store (data resets on restart)."
@@ -20,18 +141,18 @@ function createInMemoryPool() {
     rating_history: [],
     game_challenges: new Map(),
     matchmaking_queue: new Map(),
+    tournaments: new Map(),
+    tournament_participants: [],
+    clubs: new Map(),
+    club_members: [],
+    achievements: new Map(),
+    user_achievements: [],
+    notifications: new Map(),
   };
 
-  // Seed realistic community opponents for immediate discovery & challenges
-  const seedPlayers = [
-    { id: "seed-thabo", clerk: "user_seed_thabo", username: "thabo_m", display_name: "Thabo Mokoena", country: "South Africa", rating: 1842, wins: 49, losses: 14, draws: 5 },
-    { id: "seed-kagiso", clerk: "user_seed_kagiso", username: "kagiso_k", display_name: "Kagiso Kgosi", country: "Botswana", rating: 1795, wins: 37, losses: 13, draws: 4 },
-    { id: "seed-naledi", clerk: "user_seed_naledi", username: "naledi_s", display_name: "Naledi Sithole", country: "South Africa", rating: 1730, wins: 39, losses: 18, draws: 4 },
-    { id: "seed-lerato", clerk: "user_seed_lerato", username: "lerato_p", display_name: "Lerato Phiri", country: "Lesotho", rating: 1684, wins: 26, losses: 14, draws: 3 },
-  ];
-
   const initTs = new Date().toISOString();
-  for (const sp of seedPlayers) {
+
+  for (const sp of SEED_PLAYERS) {
     const gp = sp.wins + sp.losses + sp.draws;
     tables.users.set(sp.id, {
       id: sp.id,
@@ -47,8 +168,8 @@ function createInMemoryPool() {
     tables.profiles.set(sp.id, {
       user_id: sp.id,
       bio: `Competitive Morabaraba player from ${sp.country}.`,
-      current_streak: 2,
-      best_streak: 6,
+      current_streak: sp.streak,
+      best_streak: sp.bestStreak,
       games_played: gp,
       wins: sp.wins,
       losses: sp.losses,
@@ -68,6 +189,49 @@ function createInMemoryPool() {
     });
   }
 
+  for (const t of DEFAULT_TOURNAMENTS) {
+    tables.tournaments.set(t.id, {
+      id: t.id,
+      name: t.name,
+      format: t.format,
+      time_control: t.time_control,
+      start_date: t.start_date,
+      status: t.status,
+      max_players: t.max_players,
+      description: t.description,
+      created_at: initTs,
+    });
+    for (const userId of t.seedMembers) {
+      tables.tournament_participants.push({
+        tournament_id: t.id,
+        user_id: userId,
+        joined_at: initTs,
+      });
+    }
+  }
+
+  for (const c of DEFAULT_CLUBS) {
+    tables.clubs.set(c.id, {
+      id: c.id,
+      name: c.name,
+      region: c.region,
+      description: c.description,
+      created_at: initTs,
+    });
+    for (const userId of c.seedMembers) {
+      tables.club_members.push({
+        club_id: c.id,
+        user_id: userId,
+        role: "member",
+        joined_at: initTs,
+      });
+    }
+  }
+
+  for (const a of DEFAULT_ACHIEVEMENTS) {
+    tables.achievements.set(a.id, { ...a });
+  }
+
   function nowIso() {
     return new Date().toISOString();
   }
@@ -85,12 +249,12 @@ function createInMemoryPool() {
       bio: profile.bio ?? null,
       current_streak: profile.current_streak ?? 0,
       best_streak: profile.best_streak ?? 0,
-      games_played: profile.games_played ?? 0,
-      wins: profile.wins ?? 0,
-      losses: profile.losses ?? 0,
-      draws: profile.draws ?? 0,
+      games_played: profile.games_played ?? rating.games_played ?? 0,
+      wins: profile.wins ?? rating.wins ?? 0,
+      losses: profile.losses ?? rating.losses ?? 0,
+      draws: profile.draws ?? rating.draws ?? 0,
       rating: rating.rating ?? 1200,
-      highest_rating: rating.highest_rating ?? 1200,
+      highest_rating: rating.highest_rating ?? rating.rating ?? 1200,
       rating_games_played: rating.games_played ?? 0,
       rating_wins: rating.wins ?? 0,
       rating_losses: rating.losses ?? 0,
@@ -103,11 +267,7 @@ function createInMemoryPool() {
     const upper = sql.toUpperCase();
 
     // Transaction control
-    if (
-      upper === "BEGIN" ||
-      upper === "COMMIT" ||
-      upper === "ROLLBACK"
-    ) {
+    if (upper === "BEGIN" || upper === "COMMIT" || upper === "ROLLBACK") {
       return { rows: [], rowCount: 0 };
     }
 
@@ -141,19 +301,18 @@ function createInMemoryPool() {
       return { rows: hydrated ? [hydrated] : [], rowCount: hydrated ? 1 : 0 };
     }
 
-    if (
-      upper.includes("FROM USERS U") &&
-      upper.includes("ILIKE $2")
-    ) {
+    if (upper.includes("FROM USERS U") && upper.includes("ILIKE $2")) {
       const currentUserId = params[0];
       const pattern = String(params[1] || "").replace(/%/g, "").toLowerCase();
       const exact = String(params[2] || "").toLowerCase();
       const matches = Array.from(tables.users.values())
         .filter((u) => {
-          if (u.id === currentUserId) return false;
+          if (currentUserId && u.id === currentUserId) return false;
+          if (!pattern) return true;
           return (
             String(u.username || "").toLowerCase().includes(pattern) ||
-            String(u.display_name || "").toLowerCase().includes(pattern)
+            String(u.display_name || "").toLowerCase().includes(pattern) ||
+            String(u.country || "").toLowerCase().includes(pattern)
           );
         })
         .sort((a, b) => {
@@ -162,24 +321,31 @@ function createInMemoryPool() {
           if (aExact !== bExact) return aExact - bExact;
           return String(a.username || "").localeCompare(String(b.username || ""));
         })
-        .slice(0, 20)
-        .map((u) => {
-          const r = tables.ratings.get(u.id) || {};
-          return {
-            id: u.id,
-            clerk_user_id: u.clerk_user_id,
-            username: u.username,
-            display_name: u.display_name,
-            country: u.country,
-            avatar_url: u.avatar_url,
-            rating: r.rating ?? 1200,
-            games_played: r.games_played ?? 0,
-            wins: r.wins ?? 0,
-            losses: r.losses ?? 0,
-            draws: r.draws ?? 0,
-          };
-        });
+        .slice(0, 50)
+        .map((u) => hydrateUser(u));
       return { rows: matches, rowCount: matches.length };
+    }
+
+    // Leaderboards listing
+    if (
+      upper.includes("FROM USERS U") &&
+      upper.includes("ORDER BY RATING DESC")
+    ) {
+      const countryFilter = params[0] ? String(params[0]).toLowerCase() : null;
+      const limit = Number(params[1]) || 50;
+      const rows = Array.from(tables.users.values())
+        .map((u) => hydrateUser(u))
+        .filter((u) => {
+          if (!countryFilter) return true;
+          return String(u.country || "").toLowerCase() === countryFilter;
+        })
+        .sort((a, b) => {
+          const rDiff = (b.rating ?? 1200) - (a.rating ?? 1200);
+          if (rDiff !== 0) return rDiff;
+          return (b.wins ?? 0) - (a.wins ?? 0);
+        })
+        .slice(0, limit);
+      return { rows, rowCount: rows.length };
     }
 
     if (upper.startsWith("SELECT * FROM USERS WHERE ID = $1")) {
@@ -254,6 +420,25 @@ function createInMemoryPool() {
       return { rows: [], rowCount: 1 };
     }
 
+    if (upper.startsWith("UPDATE PROFILES SET BIO = $2")) {
+      const userId = params[0];
+      const p = tables.profiles.get(userId) || {
+        user_id: userId,
+        bio: null,
+        current_streak: 0,
+        best_streak: 0,
+        games_played: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        created_at: nowIso(),
+      };
+      p.bio = params[1];
+      p.updated_at = nowIso();
+      tables.profiles.set(userId, p);
+      return { rows: [p], rowCount: 1 };
+    }
+
     if (upper.startsWith("INSERT INTO RATINGS")) {
       const userId = params[0];
       if (!tables.ratings.has(userId)) {
@@ -273,10 +458,7 @@ function createInMemoryPool() {
 
     if (upper.startsWith("SELECT RATING FROM RATINGS WHERE USER_ID = $1")) {
       const r = tables.ratings.get(params[0]);
-      return {
-        rows: r ? [{ rating: r.rating }] : [],
-        rowCount: r ? 1 : 0,
-      };
+      return { rows: r ? [{ rating: r.rating }] : [], rowCount: r ? 1 : 0 };
     }
 
     if (upper.startsWith("SELECT * FROM RATINGS WHERE USER_ID = $1")) {
@@ -303,7 +485,11 @@ function createInMemoryPool() {
     }
 
     if (upper.startsWith("UPDATE PROFILES SET")) {
-      const p = tables.profiles.get(params[0]) || { user_id: params[0], bio: null, created_at: nowIso() };
+      const p = tables.profiles.get(params[0]) || {
+        user_id: params[0],
+        bio: null,
+        created_at: nowIso(),
+      };
       p.current_streak = params[1];
       p.best_streak = params[2];
       p.games_played = params[3];
@@ -335,6 +521,188 @@ function createInMemoryPool() {
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .slice(0, 15);
       return { rows, rowCount: rows.length };
+    }
+
+    // TOURNAMENTS
+    if (upper.includes("FROM TOURNAMENTS") && upper.includes("WHERE ID = $1")) {
+      const t = tables.tournaments.get(params[0]);
+      if (!t) return { rows: [], rowCount: 0 };
+      const members = tables.tournament_participants.filter(
+        (tp) => tp.tournament_id === t.id
+      );
+      return {
+        rows: [{ ...t, registered_count: members.length }],
+        rowCount: 1,
+      };
+    }
+
+    if (upper.includes("FROM TOURNAMENTS")) {
+      const rows = Array.from(tables.tournaments.values()).map((t) => {
+        const count = tables.tournament_participants.filter(
+          (tp) => tp.tournament_id === t.id
+        ).length;
+        return { ...t, registered_count: count };
+      });
+      return { rows, rowCount: rows.length };
+    }
+
+    if (upper.startsWith("SELECT * FROM TOURNAMENT_PARTICIPANTS")) {
+      const rows = upper.includes("USER_ID = $2")
+        ? tables.tournament_participants.filter(
+            (tp) => tp.tournament_id === params[0] && tp.user_id === params[1]
+          )
+        : upper.includes("TOURNAMENT_ID = $1")
+        ? tables.tournament_participants.filter(
+            (tp) => tp.tournament_id === params[0]
+          )
+        : tables.tournament_participants.filter((tp) => tp.user_id === params[0]);
+      return { rows, rowCount: rows.length };
+    }
+
+    if (upper.startsWith("INSERT INTO TOURNAMENT_PARTICIPANTS")) {
+      const exists = tables.tournament_participants.some(
+        (tp) => tp.tournament_id === params[0] && tp.user_id === params[1]
+      );
+      if (!exists) {
+        tables.tournament_participants.push({
+          tournament_id: params[0],
+          user_id: params[1],
+          joined_at: nowIso(),
+        });
+      }
+      return { rows: [], rowCount: 1 };
+    }
+
+    if (upper.startsWith("DELETE FROM TOURNAMENT_PARTICIPANTS")) {
+      const before = tables.tournament_participants.length;
+      tables.tournament_participants = tables.tournament_participants.filter(
+        (tp) => !(tp.tournament_id === params[0] && tp.user_id === params[1])
+      );
+      return { rows: [], rowCount: before - tables.tournament_participants.length };
+    }
+
+    // CLUBS
+    if (upper.includes("FROM CLUBS") && upper.includes("WHERE ID = $1")) {
+      const c = tables.clubs.get(params[0]);
+      if (!c) return { rows: [], rowCount: 0 };
+      const count = tables.club_members.filter((m) => m.club_id === c.id).length;
+      return { rows: [{ ...c, member_count: count }], rowCount: 1 };
+    }
+
+    if (upper.includes("FROM CLUBS")) {
+      const rows = Array.from(tables.clubs.values()).map((c) => {
+        const count = tables.club_members.filter((m) => m.club_id === c.id).length;
+        return { ...c, member_count: count };
+      });
+      return { rows, rowCount: rows.length };
+    }
+
+    if (upper.startsWith("SELECT * FROM CLUB_MEMBERS")) {
+      const rows = upper.includes("USER_ID = $2")
+        ? tables.club_members.filter(
+            (m) => m.club_id === params[0] && m.user_id === params[1]
+          )
+        : upper.includes("CLUB_ID = $1")
+        ? tables.club_members.filter((m) => m.club_id === params[0])
+        : tables.club_members.filter((m) => m.user_id === params[0]);
+      return { rows, rowCount: rows.length };
+    }
+
+    if (upper.startsWith("INSERT INTO CLUB_MEMBERS")) {
+      const exists = tables.club_members.some(
+        (m) => m.club_id === params[0] && m.user_id === params[1]
+      );
+      if (!exists) {
+        tables.club_members.push({
+          club_id: params[0],
+          user_id: params[1],
+          role: "member",
+          joined_at: nowIso(),
+        });
+      }
+      return { rows: [], rowCount: 1 };
+    }
+
+    if (upper.startsWith("DELETE FROM CLUB_MEMBERS")) {
+      const before = tables.club_members.length;
+      tables.club_members = tables.club_members.filter(
+        (m) => !(m.club_id === params[0] && m.user_id === params[1])
+      );
+      return { rows: [], rowCount: before - tables.club_members.length };
+    }
+
+    // ACHIEVEMENTS
+    if (upper.startsWith("SELECT * FROM ACHIEVEMENTS")) {
+      const rows = Array.from(tables.achievements.values());
+      return { rows, rowCount: rows.length };
+    }
+
+    if (upper.includes("FROM USER_ACHIEVEMENTS WHERE USER_ID = $1")) {
+      const rows = tables.user_achievements.filter((ua) => ua.user_id === params[0]);
+      return { rows, rowCount: rows.length };
+    }
+
+    if (upper.startsWith("INSERT INTO USER_ACHIEVEMENTS")) {
+      const exists = tables.user_achievements.some(
+        (ua) => ua.user_id === params[0] && ua.achievement_id === params[1]
+      );
+      if (!exists) {
+        tables.user_achievements.push({
+          user_id: params[0],
+          achievement_id: params[1],
+          unlocked_at: nowIso(),
+        });
+      }
+      return { rows: [], rowCount: 1 };
+    }
+
+    // NOTIFICATIONS
+    if (upper.startsWith("INSERT INTO NOTIFICATIONS")) {
+      const n = {
+        id: uuid(),
+        user_id: params[0],
+        type: params[1] || "system",
+        title: params[2],
+        body: params[3],
+        link: params[4] || null,
+        read: false,
+        created_at: nowIso(),
+      };
+      tables.notifications.set(n.id, n);
+      return { rows: [n], rowCount: 1 };
+    }
+
+    if (upper.includes("FROM NOTIFICATIONS WHERE USER_ID = $1")) {
+      const rows = Array.from(tables.notifications.values())
+        .filter((n) => n.user_id === params[0])
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, 40);
+      return { rows, rowCount: rows.length };
+    }
+
+    if (
+      upper.startsWith("UPDATE NOTIFICATIONS SET READ = TRUE WHERE ID = $1")
+    ) {
+      const n = tables.notifications.get(params[0]);
+      if (!n || n.user_id !== params[1]) return { rows: [], rowCount: 0 };
+      n.read = true;
+      return { rows: [n], rowCount: 1 };
+    }
+
+    if (
+      upper.startsWith("UPDATE NOTIFICATIONS SET READ = TRUE WHERE USER_ID = $1")
+    ) {
+      for (const n of tables.notifications.values()) {
+        if (n.user_id === params[0]) n.read = true;
+      }
+      return { rows: [], rowCount: 1 };
+    }
+
+    if (upper.startsWith("DELETE FROM NOTIFICATIONS WHERE ID = $1")) {
+      const n = tables.notifications.get(params[0]);
+      if (!n || n.user_id !== params[1]) return { rows: [], rowCount: 0 };
+      tables.notifications.delete(params[0]);
+      return { rows: [n], rowCount: 1 };
     }
 
     // CHALLENGES
@@ -384,7 +752,9 @@ function createInMemoryPool() {
     }
 
     if (
-      upper.startsWith("SELECT * FROM GAME_CHALLENGES WHERE CHALLENGER_USER_ID = $1")
+      upper.startsWith(
+        "SELECT * FROM GAME_CHALLENGES WHERE CHALLENGER_USER_ID = $1"
+      )
     ) {
       const found = Array.from(tables.game_challenges.values()).find(
         (c) =>
@@ -540,13 +910,13 @@ function createInMemoryPool() {
           typeof params[5] === "string" ? JSON.parse(params[5]) : params[5],
         game_state:
           typeof params[6] === "string" ? JSON.parse(params[6]) : params[6],
+        move_number: params[7] ?? 0,
+        started_at: params[8] ?? ts,
         time_control_seconds: params[9] ?? null,
         player_one_time_ms: params[10] ?? null,
         player_two_time_ms: params[11] ?? null,
-        move_number: params[7] ?? 0,
         winner_user_id: null,
         result_reason: null,
-        started_at: params[8] ?? ts,
         finished_at: null,
         created_at: ts,
         updated_at: ts,
@@ -598,28 +968,47 @@ function createInMemoryPool() {
         typeof params[5] === "string" ? JSON.parse(params[5]) : params[5];
       g.move_number = params[6];
       g.finished_at = params[7];
-      if (params.length > 8 && params[8] !== undefined) {
+      if (params.length > 8 && params[8] !== undefined && params[8] !== null) {
         g.winner_user_id = params[8];
       }
-      if (params.length > 9 && params[9] !== undefined) {
+      if (params.length > 9 && params[9] !== undefined && params[9] !== null) {
         g.result_reason = params[9];
+      }
+      if (params.length > 10 && params[10] !== undefined) {
+        g.player_one_time_ms = params[10];
+      }
+      if (params.length > 11 && params[11] !== undefined) {
+        g.player_two_time_ms = params[11];
       }
       g.updated_at = nowIso();
       return { rows: [g], rowCount: 1 };
     }
 
     if (upper.startsWith("INSERT INTO GAME_MOVES")) {
+      const existing = tables.game_moves.find(
+        (m) => m.game_id === params[0] && m.move_number === params[1]
+      );
+      if (existing) return { rows: [existing], rowCount: 0 };
       const move = {
         id: tables.game_moves.length + 1,
         game_id: params[0],
         move_number: params[1],
         user_id: params[2],
         action_type: params[3],
-        action_data: params[4],
+        action_data:
+          typeof params[4] === "string" ? JSON.parse(params[4]) : params[4],
+        elapsed_ms: params[5] ?? null,
         created_at: nowIso(),
       };
       tables.game_moves.push(move);
       return { rows: [move], rowCount: 1 };
+    }
+
+    if (upper.includes("FROM GAME_MOVES WHERE GAME_ID = $1")) {
+      const rows = tables.game_moves
+        .filter((m) => m.game_id === params[0])
+        .sort((a, b) => a.move_number - b.move_number);
+      return { rows, rowCount: rows.length };
     }
 
     if (upper.startsWith("DELETE FROM GAMES WHERE PUBLIC_ID = $1")) {
@@ -629,24 +1018,30 @@ function createInMemoryPool() {
       tables.game_players = tables.game_players.filter(
         (gp) => gp.game_id !== g.id
       );
+      tables.game_moves = tables.game_moves.filter((m) => m.game_id !== g.id);
       return { rows: [{ public_id: params[0] }], rowCount: 1 };
     }
 
-    if (upper.startsWith("SELECT * FROM GAMES ORDER BY CREATED_AT DESC")) {
+    // Any SELECT ... FROM games ORDER BY created_at DESC (supports both SELECT * and explicit columns)
+    if (
+      upper.includes("FROM GAMES") &&
+      upper.includes("ORDER BY CREATED_AT DESC") &&
+      !upper.includes("FROM GAMES G JOIN") &&
+      !upper.includes("WHERE G.STATUS IN")
+    ) {
       const rows = Array.from(tables.games.values()).sort((a, b) =>
         b.created_at.localeCompare(a.created_at)
       );
       return { rows, rowCount: rows.length };
     }
 
-    if (
-      upper.includes("FROM GAMES G") &&
-      upper.includes("WHERE G.STATUS IN ('WAITING', 'ACTIVE')")
-    ) {
+    // List user's active or all games
+    if (upper.includes("FROM GAMES G")) {
       const userId = params[0];
+      const onlyActive = upper.includes("WHERE G.STATUS IN ('WAITING', 'ACTIVE')");
       const rows = [];
       for (const g of tables.games.values()) {
-        if (g.status !== "waiting" && g.status !== "active") continue;
+        if (onlyActive && g.status !== "waiting" && g.status !== "active") continue;
         const me = tables.game_players.find(
           (gp) => gp.game_id === g.id && gp.user_id === userId
         );
@@ -724,4 +1119,8 @@ module.exports = {
   isMockDatabase,
   testDatabaseConnection,
   closeDatabaseConnection,
+  DEFAULT_TOURNAMENTS,
+  DEFAULT_CLUBS,
+  DEFAULT_ACHIEVEMENTS,
+  SEED_PLAYERS,
 };

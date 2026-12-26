@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS games (
 
     phase VARCHAR(20) NOT NULL DEFAULT 'placement',
 
-    current_player INTEGER,
+    current_player VARCHAR(10),
 
     board_state JSONB NOT NULL DEFAULT '{}'::jsonb,
 
@@ -342,6 +342,97 @@ CREATE TABLE IF NOT EXISTS matchmaking_queue (
 
 
 -- =========================================================
+-- TOURNAMENTS & PARTICIPANTS
+-- =========================================================
+
+CREATE TABLE IF NOT EXISTS tournaments (
+    id VARCHAR(80) PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    format VARCHAR(80) NOT NULL,
+    time_control VARCHAR(40) NOT NULL,
+    start_date TIMESTAMPTZ NOT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'Open',
+    max_players INTEGER NOT NULL DEFAULT 64,
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS tournament_participants (
+    tournament_id VARCHAR(80) NOT NULL
+        REFERENCES tournaments(id)
+        ON DELETE CASCADE,
+    user_id UUID NOT NULL
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+    joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (tournament_id, user_id)
+);
+
+-- =========================================================
+-- CLUBS & MEMBERS
+-- =========================================================
+
+CREATE TABLE IF NOT EXISTS clubs (
+    id VARCHAR(80) PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    region VARCHAR(80) NOT NULL,
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS club_members (
+    club_id VARCHAR(80) NOT NULL
+        REFERENCES clubs(id)
+        ON DELETE CASCADE,
+    user_id UUID NOT NULL
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+    role VARCHAR(20) NOT NULL DEFAULT 'member',
+    joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (club_id, user_id)
+);
+
+-- =========================================================
+-- ACHIEVEMENTS
+-- =========================================================
+
+CREATE TABLE IF NOT EXISTS achievements (
+    id VARCHAR(80) PRIMARY KEY,
+    title VARCHAR(100) NOT NULL,
+    category VARCHAR(50) NOT NULL,
+    description TEXT NOT NULL,
+    requirement VARCHAR(120) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_achievements (
+    user_id UUID NOT NULL
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+    achievement_id VARCHAR(80) NOT NULL
+        REFERENCES achievements(id)
+        ON DELETE CASCADE,
+    unlocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, achievement_id)
+);
+
+-- =========================================================
+-- NOTIFICATIONS
+-- =========================================================
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+    type VARCHAR(40) NOT NULL DEFAULT 'system',
+    title VARCHAR(120) NOT NULL,
+    body TEXT NOT NULL,
+    link TEXT,
+    read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- =========================================================
 -- INDEXES
 -- =========================================================
 
@@ -383,6 +474,15 @@ CREATE INDEX IF NOT EXISTS idx_game_challenges_challenger
 
 CREATE INDEX IF NOT EXISTS idx_game_challenges_game
     ON game_challenges(game_id);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+    ON notifications(user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_tournament_participants_user
+    ON tournament_participants(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_club_members_user
+    ON club_members(user_id);
 
 -- =========================================================
 -- UPDATED_AT FUNCTION

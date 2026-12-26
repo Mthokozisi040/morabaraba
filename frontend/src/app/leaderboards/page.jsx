@@ -44,7 +44,7 @@ export default function LeaderboardsPage() {
         getLeaderboards(tokenFn),
         getTournaments(tokenFn),
         getClubs(tokenFn),
-        getAchievements(),
+        getAchievements(tokenFn),
       ]);
       setPlayers(lb?.data?.players || []);
       setTournaments(tr?.data?.tournaments || []);
@@ -97,7 +97,9 @@ export default function LeaderboardsPage() {
     }
   }
 
-  function isAchievementUnlocked(id) {
+  function isAchievementUnlocked(ach) {
+    if (ach?.unlocked) return true;
+    const id = ach?.id;
     if (id === "first-mill") return (guestStats.millsFormed || 0) >= 1;
     if (id === "diagonal-strike") return (guestStats.diagonalMills || 0) >= 1;
     if (id === "puzzle-solver") return solvedCount >= 3;
@@ -395,7 +397,7 @@ export default function LeaderboardsPage() {
             {activeTab === "achievements" && (
               <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
                 {achievements.map((a) => {
-                  const unlocked = isAchievementUnlocked(a.id);
+                  const unlocked = isAchievementUnlocked(a);
                   return (
                     <div
                       key={a.id}

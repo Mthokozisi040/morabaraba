@@ -34,6 +34,7 @@ export default function RootLayout({ children }) {
     <ClerkProvider>
       <html
         lang="en"
+        data-scroll-behavior="smooth"
         className={`${plusJakarta.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
       >
         <body className="font-[family-name:var(--font-dm-sans)] antialiased">

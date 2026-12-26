@@ -42,6 +42,7 @@ export default function PublicPlayerProfilePage() {
   const player = data?.player;
   const ratingHistory = data?.ratingHistory || [];
   const recentGames = data?.recentGames || [];
+  const clubs = data?.clubs || [];
   const totalGames = Number(player?.games_played || 0);
   const wins = Number(player?.wins || 0);
   const winRate = totalGames > 0 ? Math.round((wins / totalGames) * 100) : 0;
@@ -101,7 +102,7 @@ export default function PublicPlayerProfilePage() {
               </div>
 
               <Link
-                href="/lobby"
+                href={`/lobby?challenge=${encodeURIComponent(player.username)}`}
                 className="whitespace-nowrap inline-flex items-center gap-2 self-start rounded-lg bg-[#244634] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1c3829] md:self-auto"
               >
                 <Swords size={16} />
@@ -174,7 +175,9 @@ export default function PublicPlayerProfilePage() {
                         >
                           <div className="min-w-0">
                             <p className="font-[family-name:var(--font-plus-jakarta)] text-sm font-semibold text-[#151515]">
-                              Match {g.publicId}
+                              {g.opponent?.display_name || g.opponent?.username
+                                ? `vs ${g.opponent.display_name || g.opponent.username}`
+                                : `Match ${g.publicId}`}
                               <span className="mx-2 text-[#b8b8ae]" aria-hidden="true">·</span>
                               <span className="capitalize text-[#244634]">{resultLabel}</span>
                             </p>
@@ -183,6 +186,9 @@ export default function PublicPlayerProfilePage() {
                               <span className="mx-1.5 text-[#b8b8ae]" aria-hidden="true">·</span>
                               {g.moveNumber ?? g.moveHistory?.length ?? 0} moves
                               {g.resultReason ? ` · ${g.resultReason}` : ""}
+                              {g.ratingChange
+                                ? ` · ${g.ratingChange.change >= 0 ? "+" : ""}${g.ratingChange.change} Elo`
+                                : ""}
                             </p>
                           </div>
                           {g.moveHistory?.length > 0 && (
@@ -202,7 +208,8 @@ export default function PublicPlayerProfilePage() {
                 </div>
               </section>
 
-              {/* Rating history */}
+              {/* Rating history & clubs */}
+              <div className="min-w-0 space-y-6">
               <section className="min-w-0 rounded-xl border border-[#e2e2da] bg-white p-5 sm:p-6">
                 <div className="flex items-center gap-2 border-b border-[#eeeee7] pb-4">
                   <TrendingUp size={17} className="text-[#244634]" />
@@ -238,6 +245,23 @@ export default function PublicPlayerProfilePage() {
                   )}
                 </div>
               </section>
+
+              {clubs.length > 0 && (
+                <section className="min-w-0 rounded-xl border border-[#e2e2da] bg-white p-5 sm:p-6">
+                  <h2 className="border-b border-[#eeeee7] pb-4 font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#151515]">
+                    Clubs
+                  </h2>
+                  <div className="mt-3 divide-y divide-[#eeeee7]">
+                    {clubs.map((c) => (
+                      <div key={c.id} className="py-2.5">
+                        <p className="text-sm font-semibold text-[#151515]">{c.name}</p>
+                        <p className="text-xs text-[#5f5f59]">{c.region}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+              </div>
             </div>
           </>
         )}

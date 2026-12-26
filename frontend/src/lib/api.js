@@ -82,8 +82,16 @@ export function leaveMatchmaking(getToken) {
 }
 
 // Online Games
+export function getMyGames(getToken) {
+  return request("/api/games", getToken);
+}
+
 export function getOnlineGame(getToken, gameId) {
   return request(`/api/games/${encodeURIComponent(gameId)}`, getToken);
+}
+
+export function getGameMoves(getToken, gameId) {
+  return request(`/api/games/${encodeURIComponent(gameId)}/moves`, getToken);
 }
 
 // Profile
@@ -99,16 +107,32 @@ export function updateMyProfile(getToken, body) {
 }
 
 // Platform & Community
-export function getLeaderboards(getToken) {
-  return request("/api/platform/leaderboards", getToken);
+export function getLeaderboards(getToken, params = {}) {
+  const qs = new URLSearchParams();
+  if (params.country) qs.set("country", params.country);
+  if (params.limit) qs.set("limit", String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return request(`/api/platform/leaderboards${suffix}`, getToken);
+}
+
+export function searchPublicPlayers(query = "", country = "") {
+  const qs = new URLSearchParams();
+  if (query) qs.set("q", query);
+  if (country) qs.set("country", country);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return request(`/api/platform/players${suffix}`, null);
 }
 
 export function getTournaments(getToken) {
   return request("/api/platform/tournaments", getToken);
 }
 
+export function getTournament(getToken, id) {
+  return request(`/api/platform/tournaments/${encodeURIComponent(id)}`, getToken);
+}
+
 export function toggleTournamentJoin(getToken, id) {
-  return request(`/api/platform/tournaments/${id}/join`, getToken, {
+  return request(`/api/platform/tournaments/${encodeURIComponent(id)}/join`, getToken, {
     method: "POST",
   });
 }
@@ -117,14 +141,24 @@ export function getClubs(getToken) {
   return request("/api/platform/clubs", getToken);
 }
 
+export function getClub(getToken, id) {
+  return request(`/api/platform/clubs/${encodeURIComponent(id)}`, getToken);
+}
+
 export function toggleClubJoin(getToken, id) {
-  return request(`/api/platform/clubs/${id}/join`, getToken, {
+  return request(`/api/platform/clubs/${encodeURIComponent(id)}/join`, getToken, {
     method: "POST",
   });
 }
 
-export function getAchievements() {
-  return request("/api/platform/achievements", null);
+export function getAchievements(getToken = null) {
+  return request("/api/platform/achievements", getToken);
+}
+
+export function unlockAchievement(getToken, id) {
+  return request(`/api/platform/achievements/${encodeURIComponent(id)}/unlock`, getToken, {
+    method: "POST",
+  });
 }
 
 export function getPublicPlayerProfile(username) {
@@ -145,5 +179,17 @@ export function getNotifications(getToken) {
 export function markNotificationsRead(getToken) {
   return request("/api/platform/notifications/read", getToken, {
     method: "POST",
+  });
+}
+
+export function markNotificationRead(getToken, id) {
+  return request(`/api/platform/notifications/${encodeURIComponent(id)}/read`, getToken, {
+    method: "POST",
+  });
+}
+
+export function deleteNotification(getToken, id) {
+  return request(`/api/platform/notifications/${encodeURIComponent(id)}`, getToken, {
+    method: "DELETE",
   });
 }

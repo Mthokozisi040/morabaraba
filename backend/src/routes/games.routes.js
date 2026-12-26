@@ -10,6 +10,8 @@ const {
   getCaptureTargets,
   getPlayerColor,
   resignGame,
+  listMyGames,
+  getGameMoves,
 } = require("../services/game.service");
 
 const {
@@ -39,97 +41,79 @@ router.use(requireAuth);
  * The server determines which user
  * is White and which is Black.
  */
-router.post(
-  "/",
-  async (req, res, next) => {
-    try {
-      const {
-        opponentClerkUserId,
-        playerColor = "white",
-        timeControl,
-        gameId,
-      } = req.body || {};
-
-      const creatorClerkUserId =
-        req.clerkUserId;
-
-      if (
-        !opponentClerkUserId
-      ) {
-        return res.status(400).json({
-          success: false,
-          error: {
-            code:
-              "OPPONENT_REQUIRED",
-            message:
-              "opponentClerkUserId is required.",
-          },
-        });
-      }
-
-      if (
-        opponentClerkUserId ===
-        creatorClerkUserId
-      ) {
-        return res.status(400).json({
-          success: false,
-          error: {
-            code:
-              "SELF_GAME",
-            message:
-              "You cannot create a game against yourself.",
-          },
-        });
-      }
-
-      if (
-        playerColor !== "white" &&
-        playerColor !== "black"
-      ) {
-        return res.status(400).json({
-          success: false,
-          error: {
-            code:
-              "INVALID_PLAYER_COLOR",
-            message:
-              "playerColor must be white or black.",
-          },
-        });
-      }
-
-      /*
-       * createGame() will:
-       *
-       * 1. Verify creator through Clerk
-       * 2. Verify opponent through Clerk
-       * 3. Sync both users into Neon
-       * 4. Assign colors
-       * 5. Create game
-       * 6. Create game_players
-       */
-      const game =
-        await createGame({
-          gameId,
-          creatorClerkUserId,
-          opponentClerkUserId,
-          playerColor,
-          timeControl,
-        });
-
-      res.status(201).json({
-        success: true,
-        message:
-          "Game created successfully.",
-        game:
-          await getGameInfo(
-            game.gameId
-          ),
-      });
-    } catch (error) {
-      next(error);
-    }
+/*
+ * GET /api/games
+ * List current user's active & recent games.
+ */
+router.get("/", async (req, res, next) => {
+  try {
+    const games = await listMyGames(req.clerkUserId);
+    res.json({ success: true, games });
+  } catch (error) {
+    next(error);
   }
-);
+});
+
+router.post("/", async (req, res, next) => {
+  try {
+    const {
+      opponentClerkUserId,
+      playerColor = "white",
+      timeControl,
+      gameId,
+      gameType = "casual",
+    } = req.body || {};
+
+    const creatorClerkUserId = req.clerkUserId;
+
+    if (!opponentClerkUserId) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "OPPONENT_REQUIRED",
+          message: "opponentClerkUserId is required.",
+        },
+      });
+    }
+
+    if (opponentClerkUserId === creatorClerkUserId) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "SELF_GAME",
+          message: "You cannot create a game against yourself.",
+        },
+      });
+    }
+
+    if (!["white", "black", "random"].includes(playerColor)) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "INVALID_PLAYER_COLOR",
+          message: "playerColor must be white, black, or random.",
+        },
+      });
+    }
+
+    const game = await createGame({
+      gameId,
+      creatorClerkUserId,
+      opponentClerkUserId,
+      playerColor,
+      timeControl,
+      gameType,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Game created successfully.",
+      game: await getGameInfo(game.gameId),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 /*
  * GET /api/games/:gameId
@@ -259,8 +243,7 @@ router.get(
 
       res.json({
         success: true,
-        player:
-          playerColor,
+        player: playerColor,
         targets,
       });
     } catch (error) {
@@ -268,6 +251,18 @@ router.get(
     }
   }
 );
+
+/*
+ * GET /api/games/:gameId/moves
+ */
+router.get("/:gameId/moves", async (req, res, next) => {
+  try {
+    const moves = await getGameMoves(req.params.gameId, req.clerkUserId);
+    res.json({ success: true, moves });
+  } catch (error) {
+    next(error);
+  }
+});
 
 /*
  * POST /api/games/:gameId/moves
@@ -320,19 +315,28 @@ router.post(
        * directly from the authenticated
        * Clerk user.
        */
-      const updatedGame =
-        await makePlayerMove(
-          req.params.gameId,
-          req.clerkUserId,
-          action
-        );
+      const updatedGame = await makePlayerMove(
+        req.params.gameId,
+        req.clerkUserId,
+        action
+      );
+
+      const io = req.app.get("io");
+      if (io) {
+        io.to(req.params.gameId).emit("game:state", { game: updatedGame });
+        io.to(req.params.gameId).emit("game:move", {
+          action,
+          game: updatedGame,
+        });
+        if (updatedGame.status === "finished" || updatedGame.status === "draw") {
+          io.to(req.params.gameId).emit("game:finished", { game: updatedGame });
+        }
+      }
 
       res.json({
         success: true,
-        message:
-          "Move accepted.",
-        game:
-          updatedGame,
+        message: "Move accepted.",
+        game: updatedGame,
       });
     } catch (error) {
       next(error);
@@ -345,27 +349,27 @@ router.post(
  *
  * No playerId in the body.
  */
-router.post(
-  "/:gameId/resign",
-  async (req, res, next) => {
-    try {
-      const updatedGame =
-        await resignGame(
-          req.params.gameId,
-          req.clerkUserId
-        );
+router.post("/:gameId/resign", async (req, res, next) => {
+  try {
+    const updatedGame = await resignGame(req.params.gameId, req.clerkUserId);
 
-      res.json({
-        success: true,
-        message:
-          "Game resigned.",
-        game:
-          updatedGame,
+    const io = req.app.get("io");
+    if (io) {
+      io.to(req.params.gameId).emit("game:state", { game: updatedGame });
+      io.to(req.params.gameId).emit("game:finished", {
+        game: updatedGame,
+        reason: "resignation",
       });
-    } catch (error) {
-      next(error);
     }
+
+    res.json({
+      success: true,
+      message: "Game resigned.",
+      game: updatedGame,
+    });
+  } catch (error) {
+    next(error);
   }
-);
+});
 
 module.exports = router;

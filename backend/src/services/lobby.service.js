@@ -15,6 +15,10 @@ const {
   pool,
 } = require("../config/database");
 
+const {
+  createNotification,
+} = require("./notification.service");
+
 const COLOR_VALUES = [
   "white",
   "black",
@@ -40,9 +44,11 @@ function generateGameId() {
 
 function validateColorPreference(color) {
   if (!COLOR_VALUES.includes(color)) {
-    throw new Error(
+    const error = new Error(
       "Color preference must be white, black, or random."
     );
+    error.code = "VALIDATION_ERROR";
+    throw error;
   }
 }
 
@@ -52,7 +58,9 @@ function validateTimeControl(seconds) {
     seconds !== undefined &&
     !TIME_CONTROLS.includes(Number(seconds))
   ) {
-    throw new Error("Invalid time control.");
+    const error = new Error("Invalid time control.");
+    error.code = "VALIDATION_ERROR";
+    throw error;
   }
 }
 
@@ -91,64 +99,82 @@ function resolveColors(
 async function createChallenge({
   challengerClerkUserId,
   challengedClerkUserId,
+  opponentUsername,
   colorPreference = "random",
   timeControlSeconds = null,
 }) {
-  if (
-    challengerClerkUserId ===
-    challengedClerkUserId
-  ) {
-    const error = new Error(
-      "You cannot challenge yourself."
-    );
-
-    error.code = "SELF_CHALLENGE";
-
-    throw error;
-  }
-
   validateColorPreference(colorPreference);
   validateTimeControl(timeControlSeconds);
 
-  const challenger = await getOrCreateUser(
-    challengerClerkUserId
+  const challenger = await getOrCreateUser(challengerClerkUserId);
+
+  let challenged = null;
+  if (opponentUsername) {
+    const byUsername = await findUserByUsername(String(opponentUsername).trim());
+    if (!byUsername) {
+      const error = new Error("Opponent not found.");
+      error.code = "OPPONENT_NOT_FOUND";
+      throw error;
+    }
+    challenged = byUsername;
+    challengedClerkUserId = byUsername.clerk_user_id;
+  }
+
+  if (!challengedClerkUserId) {
+    const error = new Error("Opponent is required.");
+    error.code = "VALIDATION_ERROR";
+    throw error;
+  }
+
+  if (challengerClerkUserId === challengedClerkUserId) {
+    const error = new Error("You cannot challenge yourself.");
+    error.code = "SELF_CHALLENGE";
+    throw error;
+  }
+
+  if (!challenged) {
+    try {
+      challenged = await getOrCreateUser(challengedClerkUserId);
+    } catch (error) {
+      error.code = error.code || "OPPONENT_NOT_FOUND";
+      throw error;
+    }
+  }
+
+  const existing = await repository.findPendingChallengeBetween(
+    challenger.id,
+    challenged.id
   );
 
-  let challenged;
-
-  try {
-    challenged = await getOrCreateUser(
-      challengedClerkUserId
-    );
-  } catch (error) {
-    error.code =
-      error.code || "OPPONENT_NOT_FOUND";
-
-    throw error;
-  }
-
-  const existing =
-    await repository.findPendingChallengeBetween(
-      challenger.id,
-      challenged.id
-    );
-
   if (existing) {
-    const error = new Error(
-      "A challenge is already pending."
-    );
-
+    const error = new Error("A challenge is already pending.");
     error.code = "CHALLENGE_EXISTS";
-
     throw error;
   }
 
-  return repository.createChallenge({
+  const challenge = await repository.createChallenge({
     challengerUserId: challenger.id,
     challengedUserId: challenged.id,
     colorPreference,
     timeControlSeconds,
   });
+
+  await createNotification({
+    userId: challenged.id,
+    type: "challenge",
+    title: `Challenge from ${challenger.display_name || challenger.username}`,
+    body: `${colorPreference} colors · ${
+      timeControlSeconds ? `${timeControlSeconds / 60} min` : "Unlimited"
+    }.`,
+    link: "/lobby",
+  });
+
+  return {
+    ...challenge,
+    challenged_clerk_user_id: challenged.clerk_user_id,
+    challenger_username: challenger.username,
+    challenger_display_name: challenger.display_name,
+  };
 }
 
 async function acceptChallenge(
@@ -236,10 +262,15 @@ async function acceptChallenge(
       game.gameId
     );
 
-  await repository.attachGameToChallenge(
-    challengeId,
-    gameRecord.id
-  );
+  await repository.attachGameToChallenge(challengeId, gameRecord.id);
+
+  await createNotification({
+    userId: challenger.id,
+    type: "challenge",
+    title: `${challenged.display_name || challenged.username} accepted your challenge`,
+    body: `Match ${game.gameId} is ready to play.`,
+    link: `/game/${game.gameId}`,
+  });
 
   return {
     challengeId,
@@ -285,61 +316,66 @@ async function declineChallenge(
   }
 
   if (challenge.status !== "pending") {
-    throw new Error(
-      "This challenge is no longer pending."
-    );
-  }
-
-  return repository.updateChallengeStatus(
-    challengeId,
-    "declined"
-  );
-}
-
-async function cancelChallenge(
-  challengeId,
-  clerkUserId
-) {
-  const user =
-    await getOrCreateUser(clerkUserId);
-
-  const challenge =
-    await repository.findChallengeById(
-      challengeId
-    );
-
-  if (!challenge) {
-    const error = new Error(
-      "Challenge not found."
-    );
-
-    error.code = "CHALLENGE_NOT_FOUND";
-
+    const error = new Error("This challenge is no longer pending.");
+    error.code = "CHALLENGE_NOT_PENDING";
     throw error;
   }
 
-  if (
-    challenge.challenger_user_id !== user.id
-  ) {
-    const error = new Error(
-      "You cannot cancel this challenge."
-    );
+  const updated = await repository.updateChallengeStatus(
+    challengeId,
+    "declined"
+  );
+  const challenger = await findUserById(challenge.challenger_user_id);
+  const challenged = await findUserById(challenge.challenged_user_id);
+  if (challenger) {
+    await createNotification({
+      userId: challenger.id,
+      type: "challenge",
+      title: `${challenged?.display_name || challenged?.username || "Player"} declined your challenge`,
+      body: "You can send another challenge or try Quick Play in the Lobby.",
+      link: "/lobby",
+    });
+  }
+  return {
+    ...updated,
+    challengerClerkUserId: challenger?.clerk_user_id || null,
+    challengedClerkUserId: challenged?.clerk_user_id || null,
+  };
+}
 
+async function cancelChallenge(challengeId, clerkUserId) {
+  const user = await getOrCreateUser(clerkUserId);
+  const challenge = await repository.findChallengeById(challengeId);
+
+  if (!challenge) {
+    const error = new Error("Challenge not found.");
+    error.code = "CHALLENGE_NOT_FOUND";
+    throw error;
+  }
+
+  if (challenge.challenger_user_id !== user.id) {
+    const error = new Error("You cannot cancel this challenge.");
     error.code = "FORBIDDEN";
-
     throw error;
   }
 
   if (challenge.status !== "pending") {
-    throw new Error(
-      "This challenge is no longer pending."
-    );
+    const error = new Error("This challenge is no longer pending.");
+    error.code = "CHALLENGE_NOT_PENDING";
+    throw error;
   }
 
-  return repository.updateChallengeStatus(
+  const updated = await repository.updateChallengeStatus(
     challengeId,
     "cancelled"
   );
+  const challenger = await findUserById(challenge.challenger_user_id);
+  const challenged = await findUserById(challenge.challenged_user_id);
+  return {
+    ...updated,
+    challengerClerkUserId: challenger?.clerk_user_id || null,
+    challengedClerkUserId: challenged?.clerk_user_id || null,
+  };
 }
 
 async function getLobbyData(clerkUserId) {

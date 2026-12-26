@@ -3,6 +3,7 @@ const {
   findUserByUsername,
   createUser,
   updateUser,
+  sanitizePublicUser,
 } = require("../services/user.service");
 
 const {
@@ -194,12 +195,9 @@ async function getUserByUsername(
       );
     }
 
-    return successResponse(
-      res,
-      {
-        user,
-      }
-    );
+    return successResponse(res, {
+      user: sanitizePublicUser(user),
+    });
   } catch (error) {
     next(error);
   }

@@ -16,11 +16,27 @@ const router = express.Router();
 
 router.use(requireAuth);
 
+function isSafeHttpUrl(url) {
+  if (!isNonEmptyString(url)) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 function validateCreateUser(body = {}) {
   if (!isValidUsername(body.username)) {
     return {
       valid: false,
       message: "Username must be 3-20 letters, numbers, or underscores.",
+    };
+  }
+  if (body.avatarUrl !== undefined && body.avatarUrl !== null && body.avatarUrl !== "" && !isSafeHttpUrl(body.avatarUrl)) {
+    return {
+      valid: false,
+      message: "Avatar URL must be a valid http or https URL.",
     };
   }
   return {
@@ -33,7 +49,7 @@ function validateCreateUser(body = {}) {
       country: isNonEmptyString(body.country)
         ? body.country.trim().slice(0, 60)
         : null,
-      avatarUrl: isNonEmptyString(body.avatarUrl) ? body.avatarUrl.trim() : null,
+      avatarUrl: isSafeHttpUrl(body.avatarUrl) ? body.avatarUrl.trim() : null,
     },
   };
 }
@@ -55,8 +71,20 @@ function validateUpdateUser(body = {}) {
   if (body.country !== undefined) {
     data.country = String(body.country).trim().slice(0, 60) || null;
   }
+  if (body.bio !== undefined) {
+    data.bio = String(body.bio).trim().slice(0, 300) || null;
+  }
   if (body.avatarUrl !== undefined) {
-    data.avatarUrl = isNonEmptyString(body.avatarUrl) ? body.avatarUrl.trim() : null;
+    if (body.avatarUrl === null || body.avatarUrl === "") {
+      data.avatarUrl = null;
+    } else if (!isSafeHttpUrl(body.avatarUrl)) {
+      return {
+        valid: false,
+        message: "Avatar URL must be a valid http or https URL.",
+      };
+    } else {
+      data.avatarUrl = body.avatarUrl.trim();
+    }
   }
   return { valid: true, data };
 }

@@ -7,6 +7,7 @@ const {
 
 function handleError(res, error) {
   const statusMap = {
+    VALIDATION_ERROR: 400,
     SELF_CHALLENGE: 400,
     CHALLENGE_EXISTS: 409,
     CHALLENGE_NOT_FOUND: 404,
@@ -16,8 +17,7 @@ function handleError(res, error) {
     FORBIDDEN: 403,
   };
 
-  const status =
-    statusMap[error.code] || 500;
+  const status = statusMap[error.code] || 500;
 
   return errorResponse(
     res,
@@ -29,11 +29,7 @@ function handleError(res, error) {
 
 async function getLobby(req, res, next) {
   try {
-    const data =
-      await lobbyService.getLobbyData(
-        req.clerkUserId
-      );
-
+    const data = await lobbyService.getLobbyData(req.clerkUserId);
     return successResponse(res, data);
   } catch (error) {
     next(error);
@@ -42,15 +38,11 @@ async function getLobby(req, res, next) {
 
 async function searchPlayers(req, res, next) {
   try {
-    const players =
-      await lobbyService.searchPlayers(
-        req.clerkUserId,
-        req.query.q
-      );
-
-    return successResponse(res, {
-      players,
-    });
+    const players = await lobbyService.searchPlayers(
+      req.clerkUserId,
+      req.query.q
+    );
+    return successResponse(res, { players });
   } catch (error) {
     next(error);
   }
@@ -60,17 +52,19 @@ const { notifyUser } = require("../socket/lobby.socket");
 
 async function createChallenge(req, res) {
   try {
-    const challenge =
-      await lobbyService.createChallenge({
-        challengerClerkUserId: req.clerkUserId,
-        challengedClerkUserId: req.body.opponentClerkUserId,
-        colorPreference: req.body.colorPreference || "random",
-        timeControlSeconds: req.body.timeControlSeconds ?? null,
-      });
+    const challenge = await lobbyService.createChallenge({
+      challengerClerkUserId: req.clerkUserId,
+      challengedClerkUserId: req.body?.opponentClerkUserId,
+      opponentUsername: req.body?.opponentUsername,
+      colorPreference: req.body?.colorPreference || "random",
+      timeControlSeconds: req.body?.timeControlSeconds ?? null,
+    });
 
     const io = req.app.get("io");
-    if (io) {
-      notifyUser(io, req.body.opponentClerkUserId, "lobby:challenge", { challenge });
+    const targetClerkId =
+      challenge.challenged_clerk_user_id || req.body?.opponentClerkUserId;
+    if (io && targetClerkId) {
+      notifyUser(io, targetClerkId, "lobby:challenge", { challenge });
     }
 
     return successResponse(res, { challenge }, 201);
@@ -107,7 +101,16 @@ async function declineChallenge(req, res) {
 
     const io = req.app.get("io");
     if (io) {
-      io.emit("lobby:challenge:updated", { challengeId: req.params.challengeId, status: "declined" });
+      const payload = {
+        challengeId: req.params.challengeId,
+        status: "declined",
+      };
+      if (challenge.challengerClerkUserId) {
+        notifyUser(io, challenge.challengerClerkUserId, "lobby:challenge:updated", payload);
+      }
+      if (challenge.challengedClerkUserId) {
+        notifyUser(io, challenge.challengedClerkUserId, "lobby:challenge:updated", payload);
+      }
     }
 
     return successResponse(res, { challenge });
@@ -125,7 +128,16 @@ async function cancelChallenge(req, res) {
 
     const io = req.app.get("io");
     if (io) {
-      io.emit("lobby:challenge:updated", { challengeId: req.params.challengeId, status: "cancelled" });
+      const payload = {
+        challengeId: req.params.challengeId,
+        status: "cancelled",
+      };
+      if (challenge.challengerClerkUserId) {
+        notifyUser(io, challenge.challengerClerkUserId, "lobby:challenge:updated", payload);
+      }
+      if (challenge.challengedClerkUserId) {
+        notifyUser(io, challenge.challengedClerkUserId, "lobby:challenge:updated", payload);
+      }
     }
 
     return successResponse(res, { challenge });

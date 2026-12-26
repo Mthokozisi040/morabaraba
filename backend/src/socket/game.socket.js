@@ -169,35 +169,36 @@ async function registerGameSocket(
           );
         }
 
+        if (typeof action.type !== "string") {
+          return socket.emit("game:error", {
+            message: "Invalid action type.",
+          });
+        }
+
+        const sanitizedAction = { type: action.type };
+        if (action.position !== undefined) sanitizedAction.position = action.position;
+        if (action.from !== undefined) sanitizedAction.from = action.from;
+        if (action.to !== undefined) sanitizedAction.to = action.to;
+
         /*
          * The service derives
          * player color from Clerk.
          */
-        const updatedGame =
-          await makePlayerMove(
-            gameId,
-            clerkUserId,
-            action
-          );
-
-        io.to(gameId).emit(
-          "game:state",
-          {
-            game:
-              updatedGame,
-          }
+        const updatedGame = await makePlayerMove(
+          gameId,
+          clerkUserId,
+          sanitizedAction
         );
 
-        io.to(gameId).emit(
-          "game:move",
-          {
-            playerColor:
-              socket.playerColor,
-            action,
-            game:
-              updatedGame,
-          }
-        );
+        io.to(gameId).emit("game:state", {
+          game: updatedGame,
+        });
+
+        io.to(gameId).emit("game:move", {
+          playerColor: socket.playerColor,
+          action: sanitizedAction,
+          game: updatedGame,
+        });
 
         if (
           updatedGame.status ===

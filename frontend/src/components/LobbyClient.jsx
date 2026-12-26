@@ -19,10 +19,12 @@ import {
   cancelChallenge,
   createChallenge,
   declineChallenge,
+  deleteNotification,
   getLobby,
   getNotifications,
   joinMatchmaking,
   leaveMatchmaking,
+  markNotificationRead,
   markNotificationsRead,
   searchPlayers,
 } from "../lib/api";
@@ -66,13 +68,35 @@ export default function LobbyClient() {
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
     let active = true;
-    Promise.resolve().then(() => {
-      if (active) loadLobby();
+    Promise.resolve().then(async () => {
+      if (!active) return;
+      loadLobby();
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        const target = params.get("challenge");
+        if (target && target.trim().length >= 2) {
+          setActivePanel("challenge");
+          setSearch(target);
+          try {
+            const res = await searchPlayers(getToken, target);
+            const list = res?.data?.players || [];
+            if (active) {
+              setPlayers(list);
+              const exact = list.find(
+                (p) => String(p.username || "").toLowerCase() === target.toLowerCase()
+              );
+              if (exact) setSelectedPlayer(exact);
+            }
+          } catch {
+            // ignore search error on deep link
+          }
+        }
+      }
     });
     return () => {
       active = false;
     };
-  }, [isLoaded, isSignedIn, loadLobby]);
+  }, [isLoaded, isSignedIn, loadLobby, getToken]);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -232,6 +256,26 @@ export default function LobbyClient() {
     try {
       const res = await markNotificationsRead(getToken);
       setNotifications(res.data?.notifications || []);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleReadSingleNotification(id) {
+    try {
+      await markNotificationRead(getToken, id);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleDeleteNotification(id) {
+    try {
+      await deleteNotification(getToken, id);
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
     } catch {
       // ignore
     }
@@ -400,16 +444,47 @@ export default function LobbyClient() {
                 <p className="py-2 text-sm text-[#5f5f59]">No notifications yet.</p>
               ) : (
                 notifications.map((n) => (
-                  <div key={n.id} className="py-3">
-                    <p className="text-sm font-semibold text-[#151515]">
-                      {n.title}
+                  <div key={n.id} className="flex items-start justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#151515]">
+                        {n.link ? (
+                          <Link
+                            href={n.link}
+                            onClick={() => !n.read && handleReadSingleNotification(n.id)}
+                            className="hover:text-[#244634] hover:underline"
+                          >
+                            {n.title}
+                          </Link>
+                        ) : (
+                          n.title
+                        )}
+                        {!n.read && (
+                          <span className="ml-2 text-xs font-medium text-[#9e761e]">
+                            New
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#5f5f59]">{n.body}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
                       {!n.read && (
-                        <span className="ml-2 text-xs font-medium text-[#9e761e]">
-                          New
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleReadSingleNotification(n.id)}
+                          className="text-xs font-medium text-[#244634] hover:underline"
+                        >
+                          Read
+                        </button>
                       )}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[#5f5f59]">{n.body}</p>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteNotification(n.id)}
+                        aria-label="Dismiss notification"
+                        className="rounded p-1 text-[#73736b] hover:bg-[#f5f5f0] hover:text-[#151515]"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}

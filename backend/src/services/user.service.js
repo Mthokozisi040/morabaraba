@@ -197,47 +197,43 @@ async function verifyClerkUser(
  * Only query columns that actually
  * exist in the current database schema.
  */
-async function findUserByClerkId(
-  clerkUserId
-) {
-  const result =
-    await pool.query(
-      `
-        SELECT
-          u.*,
+async function findUserByClerkId(clerkUserId) {
+  const result = await pool.query(
+    `
+      SELECT
+        u.*,
 
-          p.bio,
-          p.games_played,
-          p.wins,
-          p.losses,
-          p.draws,
+        p.bio,
+        COALESCE(p.current_streak, 0) AS current_streak,
+        COALESCE(p.best_streak, 0) AS best_streak,
+        COALESCE(p.games_played, r.games_played, 0) AS games_played,
+        COALESCE(p.wins, r.wins, 0) AS wins,
+        COALESCE(p.losses, r.losses, 0) AS losses,
+        COALESCE(p.draws, r.draws, 0) AS draws,
 
-          r.rating,
-          r.highest_rating,
-          r.games_played AS rating_games_played,
-          r.wins AS rating_wins,
-          r.losses AS rating_losses,
-          r.draws AS rating_draws
+        COALESCE(r.rating, 1200) AS rating,
+        COALESCE(r.highest_rating, r.rating, 1200) AS highest_rating,
+        COALESCE(r.games_played, 0) AS rating_games_played,
+        COALESCE(r.wins, 0) AS rating_wins,
+        COALESCE(r.losses, 0) AS rating_losses,
+        COALESCE(r.draws, 0) AS rating_draws
 
-        FROM users u
+      FROM users u
 
-        LEFT JOIN profiles p
-          ON p.user_id = u.id
+      LEFT JOIN profiles p
+        ON p.user_id = u.id
 
-        LEFT JOIN ratings r
-          ON r.user_id = u.id
+      LEFT JOIN ratings r
+        ON r.user_id = u.id
 
-        WHERE u.clerk_user_id = $1
+      WHERE u.clerk_user_id = $1
 
-        LIMIT 1;
-      `,
-      [clerkUserId]
-    );
-
-  return (
-    result.rows[0] ||
-    null
+      LIMIT 1;
+    `,
+    [clerkUserId]
   );
+
+  return result.rows[0] || null;
 }
 
 /*
@@ -269,15 +265,48 @@ async function findUserById(
 async function findUserByUsername(username) {
   const result = await pool.query(
     `
-      SELECT *
-      FROM users
-      WHERE LOWER(username) = LOWER($1)
+      SELECT
+        u.*,
+        p.bio,
+        COALESCE(p.current_streak, 0) AS current_streak,
+        COALESCE(p.best_streak, 0) AS best_streak,
+        COALESCE(p.games_played, r.games_played, 0) AS games_played,
+        COALESCE(p.wins, r.wins, 0) AS wins,
+        COALESCE(p.losses, r.losses, 0) AS losses,
+        COALESCE(p.draws, r.draws, 0) AS draws,
+        COALESCE(r.rating, 1200) AS rating,
+        COALESCE(r.highest_rating, r.rating, 1200) AS highest_rating
+      FROM users u
+      LEFT JOIN profiles p ON p.user_id = u.id
+      LEFT JOIN ratings r ON r.user_id = u.id
+      WHERE LOWER(u.username) = LOWER($1)
       LIMIT 1;
     `,
     [username]
   );
 
   return result.rows[0] || null;
+}
+
+function sanitizePublicUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    username: user.username,
+    display_name: user.display_name || user.username,
+    country: user.country || null,
+    avatar_url: user.avatar_url || null,
+    bio: user.bio || null,
+    current_streak: Number(user.current_streak ?? 0),
+    best_streak: Number(user.best_streak ?? 0),
+    rating: Number(user.rating ?? 1200),
+    highest_rating: Number(user.highest_rating ?? user.rating ?? 1200),
+    games_played: Number(user.games_played ?? 0),
+    wins: Number(user.wins ?? 0),
+    losses: Number(user.losses ?? 0),
+    draws: Number(user.draws ?? 0),
+    created_at: user.created_at || null,
+  };
 }
 
 /*
@@ -491,10 +520,7 @@ async function getCurrentUser(
 /*
  * Update an existing Align It user.
  */
-async function updateUser(
-  userId,
-  updates
-) {
+async function updateUser(userId, updates) {
   const allowedFields = [
     "username",
     "displayName",
@@ -505,73 +531,58 @@ async function updateUser(
   const fields = [];
   const values = [];
 
-  for (
-    const field of allowedFields
-  ) {
-    if (
-      updates[field] !==
-      undefined
-    ) {
+  for (const field of allowedFields) {
+    if (updates[field] !== undefined) {
       fields.push(field);
-      values.push(
-        updates[field]
-      );
+      values.push(updates[field]);
     }
   }
 
-  if (!fields.length) {
-    return findUserById(
-      userId
-    );
-  }
+  let updatedRow = null;
+  if (fields.length > 0) {
+    const columnMap = {
+      username: "username",
+      displayName: "display_name",
+      country: "country",
+      avatarUrl: "avatar_url",
+    };
 
-  const columnMap = {
-    username:
-      "username",
-
-    displayName:
-      "display_name",
-
-    country:
-      "country",
-
-    avatarUrl:
-      "avatar_url",
-  };
-
-  const setClauses =
-    fields.map(
-      (field, index) =>
-        `${columnMap[field]} = $${
-          index + 1
-        }`
+    const setClauses = fields.map(
+      (field, index) => `${columnMap[field]} = $${index + 1}`
     );
 
-  values.push(userId);
+    values.push(userId);
 
-  const result =
-    await pool.query(
+    const result = await pool.query(
       `
         UPDATE users
         SET
-          ${setClauses.join(
-            ", "
-          )},
+          ${setClauses.join(", ")},
           updated_at = NOW()
-
-        WHERE id = $${
-          values.length
-        }
-
+        WHERE id = $${values.length}
         RETURNING *;
       `,
       values
     );
 
-  return (
-    result.rows[0] ||
-    null
-  );
+    updatedRow = result.rows[0] || null;
+  } else {
+    updatedRow = await findUserById(userId);
+  }
+
+  if (updates.bio !== undefined && updatedRow) {
+    await pool.query(
+      `INSERT INTO profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
+      [userId]
+    );
+    await pool.query(
+      `UPDATE profiles SET bio = $2, updated_at = NOW() WHERE user_id = $1`,
+      [userId, updates.bio]
+    );
+  }
+
+  if (!updatedRow) return null;
+  return findUserByClerkId(updatedRow.clerk_user_id);
 }
 
 module.exports = {
@@ -583,4 +594,5 @@ module.exports = {
   getOrCreateUser,
   getCurrentUser,
   updateUser,
+  sanitizePublicUser,
 };

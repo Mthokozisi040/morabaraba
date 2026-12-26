@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Search, Swords } from "lucide-react";
 import AlignItShell from "../../components/AlignItShell";
 import { useAuth } from "../../lib/auth";
-import { getLeaderboards, searchPlayers } from "../../lib/api";
+import { getLeaderboards, searchPublicPlayers } from "../../lib/api";
 
 export default function PlayersPage() {
   const { isSignedIn, getToken } = useAuth();
@@ -39,13 +39,9 @@ export default function PlayersPage() {
       setSearchResults(null);
       return;
     }
-    if (!isSignedIn) {
-      setSearchResults(null);
-      return;
-    }
     setError("");
     try {
-      const res = await searchPlayers(getToken, trimmed);
+      const res = await searchPublicPlayers(trimmed);
       setSearchResults(res?.data?.players || []);
     } catch (err) {
       setError(err.message || "Player search failed.");
@@ -179,7 +175,7 @@ export default function PlayersPage() {
                   </div>
 
                   <Link
-                    href="/lobby"
+                    href={`/lobby?challenge=${encodeURIComponent(p.username)}`}
                     className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg border border-[#d6d6cd] bg-[#fafaf7] px-3.5 py-2 text-xs font-semibold text-[#151515] hover:bg-[#efefea]"
                   >
                     <Swords size={14} />

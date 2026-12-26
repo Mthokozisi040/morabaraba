@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const {
   createInitialState,
   applyAction,
@@ -18,6 +19,37 @@ const {
   recordFinishedGameResult,
 } = require("./rating.service");
 
+const {
+  createNotification,
+} = require("./notification.service");
+
+const { pool } = require("../config/database");
+
+const ALLOWED_GAME_TYPES = new Set(["casual", "rated", "friend", "custom"]);
+
+function parseTimeControlSeconds(value) {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value > 0 ? Math.round(value) : null;
+  }
+  const str = String(value).trim().toLowerCase();
+  if (!str) return null;
+  // Format like "5+3" (minutes + increment)
+  const plusMatch = str.match(/^(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)$/);
+  if (plusMatch) {
+    const secs = Math.round(Number(plusMatch[1]) * 60);
+    return Number.isFinite(secs) && secs > 0 ? secs : null;
+  }
+  // Format like "10 min" / "10m"
+  const minMatch = str.match(/^(\d+(?:\.\d+)?)\s*(?:m|min|mins|minutes?)$/);
+  if (minMatch) {
+    const secs = Math.round(Number(minMatch[1]) * 60);
+    return Number.isFinite(secs) && secs > 0 ? secs : null;
+  }
+  const num = Number(str);
+  return Number.isFinite(num) && num > 0 ? Math.round(num) : null;
+}
+
 /*
  * Create a new game.
  *
@@ -36,9 +68,10 @@ async function createGame({
   timeControl = null,
   gameType = "casual",
 }) {
-  if (!gameId) {
-    throw new Error("gameId is required");
-  }
+  const resolvedGameId =
+    gameId && String(gameId).trim()
+      ? String(gameId).trim()
+      : crypto.randomBytes(4).toString("hex").toUpperCase();
 
   if (!creatorClerkUserId) {
     throw new Error("creatorClerkUserId is required");
@@ -62,7 +95,7 @@ async function createGame({
     throw new Error("playerColor must be white, black, or random.");
   }
 
-  const existingGame = await repository.findGameByPublicId(gameId);
+  const existingGame = await repository.findGameByPublicId(resolvedGameId);
   if (existingGame) {
     throw new Error("Game already exists.");
   }
@@ -87,22 +120,26 @@ async function createGame({
     blackUserId = creatorUser.id;
   }
 
-  const clocks = timeControl
+  const normalizedType = ALLOWED_GAME_TYPES.has(gameType) ? gameType : "casual";
+  const timeControlSeconds = parseTimeControlSeconds(timeControl);
+
+  const clocks = timeControlSeconds
     ? {
-        whiteMs: Number(timeControl) * 1000,
-        blackMs: Number(timeControl) * 1000,
+        whiteMs: timeControlSeconds * 1000,
+        blackMs: timeControlSeconds * 1000,
+        lastTickAt: Date.now(),
       }
     : null;
 
   const state = createInitialState({
-    gameId,
+    gameId: resolvedGameId,
     whitePlayerId,
     blackPlayerId,
-    timeControl: timeControl ? Number(timeControl) : null,
+    timeControl: timeControlSeconds,
     clocks,
   });
 
-  state.gameType = gameType;
+  state.gameType = normalizedType;
 
   await repository.createGame(state, {
     whiteUserId,
@@ -135,7 +172,16 @@ async function getGame(
     throw error;
   }
 
-  return record.game_state;
+  const state = {
+    ...(record.game_state || {}),
+    gameType: record.game_state?.gameType || record.game_type || "casual",
+    timeControl:
+      record.game_state?.timeControl ?? record.time_control_seconds ?? null,
+    resultReason:
+      record.game_state?.resultReason || record.result_reason || null,
+  };
+
+  return state;
 }
 
 async function gameExists(
@@ -170,35 +216,135 @@ async function makeMove(
 
   const currentState = existingRecord.game_state;
   const wasActive = currentState.status === "active";
+  const actingPlayer = action.player || currentState.currentPlayer;
+  const now = Date.now();
 
-  const updatedState =
-    applyAction(
-      currentState,
-      action
-    );
+  let elapsedMs = null;
+  let nextClocks = currentState.clocks ? { ...currentState.clocks } : null;
+  if (wasActive && nextClocks && action.type !== ACTIONS.RESIGN) {
+    const lastTick = Number(nextClocks.lastTickAt || now);
+    elapsedMs = Math.max(0, now - lastTick);
+    const key = actingPlayer === "white" ? "whiteMs" : "blackMs";
+    nextClocks[key] = Math.max(0, Number(nextClocks[key] ?? 0) - elapsedMs);
+    nextClocks.lastTickAt = now;
 
-  const isNowOver =
-    updatedState.status === "finished" ||
-    updatedState.status === "draw";
-
-  let meta = {};
-  if (wasActive && isNowOver) {
-    const resultInfo = await recordFinishedGameResult({
-      gameRecord: existingRecord,
-      state: updatedState,
-    });
-    if (resultInfo) {
-      meta.winnerUserId = resultInfo.winnerUserId;
-      if (resultInfo.ratingChanges) {
-        updatedState.ratingChanges = resultInfo.ratingChanges;
+    if (nextClocks[key] === 0) {
+      const winner = actingPlayer === "white" ? "black" : "white";
+      const timeoutState = {
+        ...currentState,
+        status: "finished",
+        phase: "finished",
+        winner,
+        isDraw: false,
+        resultReason: "timeout",
+        clocks: nextClocks,
+        updatedAt: new Date(now).toISOString(),
+      };
+      const resultInfo = await recordFinishedGameResult({
+        gameRecord: existingRecord,
+        state: timeoutState,
+      });
+      const meta = {};
+      if (resultInfo) {
+        meta.winnerUserId = resultInfo.winnerUserId;
+        if (resultInfo.ratingChanges) {
+          timeoutState.ratingChanges = resultInfo.ratingChanges;
+        }
       }
+      await repository.updateGame(timeoutState, meta);
+      return timeoutState;
     }
   }
 
-  await repository.updateGame(
-    updatedState,
-    meta
-  );
+  const updatedState = applyAction(currentState, action);
+  if (nextClocks) {
+    updatedState.clocks = nextClocks;
+  }
+
+  const isNowOver =
+    updatedState.status === "finished" || updatedState.status === "draw";
+
+  let meta = {};
+  let actingUserId = null;
+  try {
+    const gpRes = await pool.query(
+      `SELECT * FROM game_players WHERE game_id = $1`,
+      [existingRecord.id]
+    );
+    const actingLink = (gpRes.rows || []).find((p) => p.color === actingPlayer);
+    actingUserId = actingLink?.user_id || null;
+
+    if (wasActive && isNowOver) {
+      const resultInfo = await recordFinishedGameResult({
+        gameRecord: existingRecord,
+        state: updatedState,
+      });
+      if (resultInfo) {
+        meta.winnerUserId = resultInfo.winnerUserId;
+        if (resultInfo.ratingChanges) {
+          updatedState.ratingChanges = resultInfo.ratingChanges;
+        }
+      }
+
+      // Notify both players of the finished match
+      const whiteLink = (gpRes.rows || []).find((p) => p.color === "white");
+      const blackLink = (gpRes.rows || []).find((p) => p.color === "black");
+      const reason = updatedState.resultReason || "completed";
+      if (whiteLink) {
+        const whiteOutcome =
+          updatedState.status === "draw"
+            ? "Draw"
+            : updatedState.winner === "white"
+            ? "Victory"
+            : "Defeat";
+        await createNotification({
+          userId: whiteLink.user_id,
+          type: "match",
+          title: `Match ${gameId}: ${whiteOutcome}`,
+          body: `Finished by ${reason}.${
+            updatedState.ratingChanges?.white
+              ? ` Rating ${updatedState.ratingChanges.white.previousRating} → ${updatedState.ratingChanges.white.newRating}.`
+              : ""
+          }`,
+          link: `/game/${gameId}`,
+        });
+      }
+      if (blackLink) {
+        const blackOutcome =
+          updatedState.status === "draw"
+            ? "Draw"
+            : updatedState.winner === "black"
+            ? "Victory"
+            : "Defeat";
+        await createNotification({
+          userId: blackLink.user_id,
+          type: "match",
+          title: `Match ${gameId}: ${blackOutcome}`,
+          body: `Finished by ${reason}.${
+            updatedState.ratingChanges?.black
+              ? ` Rating ${updatedState.ratingChanges.black.previousRating} → ${updatedState.ratingChanges.black.newRating}.`
+              : ""
+          }`,
+          link: `/game/${gameId}`,
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("[GAME] Post-move side effect skipped:", err.message);
+  }
+
+  await repository.updateGame(updatedState, meta);
+
+  if (actingUserId) {
+    await repository.recordGameMove({
+      gameDbId: existingRecord.id,
+      moveNumber: updatedState.moveNumber || (updatedState.moveHistory?.length ?? 0),
+      userId: actingUserId,
+      actionType: action.type,
+      actionData: action,
+      elapsedMs,
+    });
+  }
 
   return updatedState;
 }
@@ -393,6 +539,44 @@ async function getAllGames() {
   return repository.getAllGames();
 }
 
+async function listMyGames(clerkUserId) {
+  const user = await getOrCreateUser(clerkUserId);
+  const rows = await repository.listGamesForUser(user.id);
+  return rows.map((g) => ({
+    publicId: g.public_id,
+    gameType: g.game_type || g.game_state?.gameType || "casual",
+    status: g.status,
+    phase: g.phase,
+    currentPlayer: g.current_player,
+    moveNumber: g.move_number ?? 0,
+    myColor: g.my_color,
+    winner: g.game_state?.winner || null,
+    resultReason: g.result_reason || g.game_state?.resultReason || null,
+    timeControl: g.time_control_seconds ?? null,
+    opponent: {
+      username: g.opponent_username,
+      display_name: g.opponent_display_name || g.opponent_username,
+      rating: Number(g.opponent_rating ?? 1200),
+    },
+    createdAt: g.created_at,
+    updatedAt: g.updated_at,
+    finishedAt: g.finished_at || null,
+  }));
+}
+
+async function getGameMoves(gameId, clerkUserId) {
+  const record = await repository.findGameByPublicId(gameId);
+  if (!record) {
+    const error = new Error("Game not found.");
+    error.code = "GAME_NOT_FOUND";
+    throw error;
+  }
+  getPlayerColor(record.game_state, clerkUserId);
+  const dbMoves = await repository.listMovesForGame(record.id);
+  if (dbMoves.length > 0) return dbMoves;
+  return record.game_state?.moveHistory || [];
+}
+
 module.exports = {
   createGame,
   getGame,
@@ -405,6 +589,8 @@ module.exports = {
   resignGame,
   getGameInfo,
   getGameState,
+  listMyGames,
+  getGameMoves,
   deleteGame,
   getAllGames,
 };

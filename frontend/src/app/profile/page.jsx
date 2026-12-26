@@ -25,6 +25,7 @@ export default function ProfilePage() {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [country, setCountry] = useState("");
+  const [bio, setBio] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -52,13 +53,14 @@ export default function ProfilePage() {
 
       const [histRes, achRes] = await Promise.all([
         getMatchHistory(getToken).catch(() => ({ data: { games: [] } })),
-        getAchievements().catch(() => ({ data: { achievements: [] } })),
+        getAchievements(getToken).catch(() => ({ data: { achievements: [] } })),
       ]);
 
       setProfile(userData);
       setDisplayName(userData?.display_name || "");
       setUsername(userData?.username || "");
       setCountry(userData?.country || "");
+      setBio(userData?.bio || "");
       setOnlineHistory(histRes?.data?.games || []);
       setAchievements(achRes?.data?.achievements || []);
     } catch (err) {
@@ -88,6 +90,7 @@ export default function ProfilePage() {
         displayName: displayName.trim(),
         username: username.trim(),
         country: country.trim(),
+        bio: bio.trim(),
       };
       const res = await updateMyProfile(getToken, payload);
       const updated = res?.data?.user;
@@ -96,6 +99,7 @@ export default function ProfilePage() {
         setDisplayName(updated.display_name || "");
         setUsername(updated.username || "");
         setCountry(updated.country || "");
+        setBio(updated.bio || "");
       }
       setNotice("Profile updated.");
     } catch (err) {
@@ -105,7 +109,9 @@ export default function ProfilePage() {
     }
   }
 
-  function isAchievementUnlocked(id) {
+  function isAchievementUnlocked(ach) {
+    if (ach?.unlocked) return true;
+    const id = ach?.id;
     if (id === "first-mill") return (guestStats.millsFormed || 0) >= 1;
     if (id === "diagonal-strike") return (guestStats.diagonalMills || 0) >= 1;
     if (id === "puzzle-solver") return solvedCount >= 3;
@@ -165,13 +171,19 @@ export default function ProfilePage() {
   }
 
   const combinedReplays = [
-    ...onlineHistory.map((g) => ({
-      id: g.publicId,
-      label: `Online match · ${g.publicId}`,
-      sub: `${g.status}${g.resultReason ? ` · ${g.resultReason}` : ""} · ${g.moveHistory?.length || 0} moves`,
-      date: g.createdAt,
-      raw: g,
-    })),
+    ...onlineHistory.map((g) => {
+      const oppLabel = g.opponent?.display_name || g.opponent?.username || g.publicId;
+      const ratingDelta = g.ratingChange
+        ? ` · ${g.ratingChange.change >= 0 ? "+" : ""}${g.ratingChange.change} Elo`
+        : "";
+      return {
+        id: g.publicId,
+        label: `vs ${oppLabel}${g.outcome ? ` · ${g.outcome}` : ""}`,
+        sub: `${g.gameType || "online"}${g.resultReason ? ` · ${g.resultReason}` : ""} · ${g.moveHistory?.length || g.moveNumber || 0} moves${ratingDelta}`,
+        date: g.createdAt,
+        raw: g,
+      };
+    }),
     ...(guestStats.history || []).map((g) => ({
       id: g.id,
       label: `vs Computer (${g.difficulty}) · ${g.outcome}`,
@@ -292,6 +304,19 @@ export default function ProfilePage() {
                     className="mt-1.5 w-full rounded-lg border border-[#d6d6cd] bg-[#fafaf7] px-3 py-2.5 text-sm text-[#151515] focus:border-[#244634] focus:bg-white focus:outline-none"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#151515]">
+                    Bio
+                  </label>
+                  <textarea
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder="Share your favourite Morabaraba opening or club."
+                    maxLength={300}
+                    rows={3}
+                    className="mt-1.5 w-full resize-none rounded-lg border border-[#d6d6cd] bg-[#fafaf7] px-3 py-2.5 text-sm text-[#151515] focus:border-[#244634] focus:bg-white focus:outline-none"
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={saving}
@@ -359,7 +384,7 @@ export default function ProfilePage() {
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {achievements.map((a) => {
-                  const unlocked = isAchievementUnlocked(a.id);
+                  const unlocked = isAchievementUnlocked(a);
                   return (
                     <div
                       key={a.id}
