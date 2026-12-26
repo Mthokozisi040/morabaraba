@@ -1,19 +1,44 @@
 import "./globals.css";
-import { ClerkProvider } from "@clerk/nextjs";
+import { Plus_Jakarta_Sans, DM_Sans, JetBrains_Mono } from "next/font/google";
+import { ClerkProvider } from "../lib/auth";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-plus-jakarta",
+  display: "swap",
+});
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-dm-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
 
 export const metadata = {
-  title: "morabaraba",
+  title: "Align It — Morabaraba. Connect. Strategize. Conquer.",
   description:
-    "Morabaraba. Connect. Strategize. Conquer.",
+    "Play Morabaraba instantly against 6 AI difficulty levels or compete online with real-time multiplayer, puzzles, tournaments, clubs, and rankings.",
 };
 
-export default function RootLayout({
-  children,
-}) {
+export default function RootLayout({ children }) {
   return (
     <ClerkProvider>
-      <html lang="en">
-        <body>{children}</body>
+      <html
+        lang="en"
+        className={`${plusJakarta.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
+      >
+        <body className="font-[family-name:var(--font-dm-sans)] antialiased">
+          {children}
+        </body>
       </html>
     </ClerkProvider>
   );

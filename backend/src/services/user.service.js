@@ -9,11 +9,11 @@ const {
 const env =
   require("../config/env");
 
-const clerkClient =
-  createClerkClient({
-    secretKey:
-      env.clerkSecretKey,
-  });
+const clerkClient = env.clerkSecretKey
+  ? createClerkClient({
+      secretKey: env.clerkSecretKey,
+    })
+  : null;
 
 /*
  * Normalize usernames so they conform
@@ -145,6 +145,18 @@ async function verifyClerkUser(
     throw new Error(
       "Clerk user ID is required."
     );
+  }
+
+  if (!clerkClient) {
+    return {
+      id: clerkUserId,
+      username: clerkUserId.replace(/^user_/, "").slice(0, 20) || "player",
+      firstName: "Local",
+      lastName: "Player",
+      emailAddresses: [],
+      primaryEmailAddressId: null,
+      imageUrl: null,
+    };
   }
 
   try {

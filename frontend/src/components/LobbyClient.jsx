@@ -1,19 +1,11 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-
-import {
-  useAuth,
-  useUser,
-} from "@clerk/nextjs";
-
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  Clock3,
+  Bell,
   Gamepad2,
   Loader2,
   Search,
@@ -21,339 +13,180 @@ import {
   Users,
   X,
 } from "lucide-react";
-
+import { SignInButton, SignUpButton, useAuth, useUser } from "../lib/auth";
 import {
   acceptChallenge,
   cancelChallenge,
   createChallenge,
   declineChallenge,
   getLobby,
+  getNotifications,
   joinMatchmaking,
   leaveMatchmaking,
+  markNotificationsRead,
   searchPlayers,
 } from "../lib/api";
-
-import {
-  createSocket,
-} from "../lib/socket";
-
+import { createSocket } from "../lib/socket";
 import AlignItShell from "./AlignItShell";
 
 export default function LobbyClient() {
-  const {
-    isLoaded,
-    isSignedIn,
-    getToken,
-  } = useAuth();
+  const router = useRouter();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { user } = useUser();
 
-  const {
-    user,
-  } = useUser();
+  const [lobby, setLobby] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [error, setError] = useState("");
+  const [activePanel, setActivePanel] = useState(null);
+  const [search, setSearch] = useState("");
+  const [players, setPlayers] = useState([]);
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [colorPreference, setColorPreference] = useState("random");
+  const [timeControl, setTimeControl] = useState(300);
+  const [busy, setBusy] = useState(false);
 
-  const [
-    lobby,
-    setLobby,
-  ] = useState(null);
-
-  const [
-    loading,
-    setLoading,
-  ] = useState(true);
-
-  const [
-    error,
-    setError,
-  ] = useState("");
-
-  const [
-    activePanel,
-    setActivePanel,
-  ] = useState(null);
-
-  const [
-    search,
-    setSearch,
-  ] = useState("");
-
-  const [
-    players,
-    setPlayers,
-  ] = useState([]);
-
-  const [
-    selectedPlayer,
-    setSelectedPlayer,
-  ] = useState(null);
-
-  const [
-    colorPreference,
-    setColorPreference,
-  ] = useState("random");
-
-  const [
-    timeControl,
-    setTimeControl,
-  ] = useState(300);
-
-  const [
-    busy,
-    setBusy,
-  ] = useState(false);
-
-  async function loadLobby() {
+  const loadLobby = useCallback(async () => {
     try {
-      setLoading(true);
       setError("");
-
-      const response =
-        await getLobby(getToken);
-
-      setLobby(response.data);
+      const [lobbyRes, notifRes] = await Promise.all([
+        getLobby(getToken),
+        getNotifications(getToken).catch(() => ({ data: { notifications: [] } })),
+      ]);
+      setLobby(lobbyRes.data);
+      setNotifications(notifRes.data?.notifications || []);
     } catch (err) {
-      setError(
-        err.message ||
-        "Unable to load lobby."
-      );
+      setError(err.message || "Unable to load lobby.");
     } finally {
       setLoading(false);
     }
-  }
+  }, [getToken]);
 
   useEffect(() => {
-    if (
-      isLoaded &&
-      isSignedIn
-    ) {
-      loadLobby();
-    }
-  }, [
-    isLoaded,
-    isSignedIn,
-  ]);
+    if (!isLoaded || !isSignedIn) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadLobby();
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLoaded, isSignedIn, loadLobby]);
 
   useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+    let mounted = true;
     let socket;
 
     async function connect() {
-      if (
-        !isLoaded ||
-        !isSignedIn
-      ) {
-        return;
+      try {
+        socket = await createSocket(getToken);
+        if (!mounted) {
+          socket.disconnect();
+          return;
+        }
+        socket.on("connect", () => setSocketConnected(true));
+        socket.on("disconnect", () => setSocketConnected(false));
+        socket.on("lobby:state", (data) => setLobby(data));
+        socket.on("lobby:connected", () => socket.emit("lobby:refresh"));
+        socket.on("lobby:challenge", () => loadLobby());
+        socket.on("lobby:challenge:accepted", (payload) => {
+          loadLobby();
+          if (payload?.game?.gameId) {
+            router.push(`/game/${payload.game.gameId}`);
+          }
+        });
+        socket.on("lobby:match-found", (payload) => {
+          loadLobby();
+          if (payload?.game?.gameId) {
+            router.push(`/game/${payload.game.gameId}`);
+          }
+        });
+      } catch {
+        setSocketConnected(false);
       }
-
-      socket =
-        await createSocket(
-          getToken
-        );
-
-      socket.on(
-        "lobby:state",
-        (data) => {
-          setLobby(data);
-        }
-      );
-
-      socket.on(
-        "lobby:connected",
-        () => {
-          socket.emit(
-            "lobby:refresh"
-          );
-        }
-      );
-
-      socket.on(
-        "lobby:challenge",
-        () => {
-          loadLobby();
-        }
-      );
-
-      socket.on(
-        "lobby:challenge:accepted",
-        (payload) => {
-          loadLobby();
-
-          if (
-            payload?.game?.gameId
-          ) {
-            window.location.href =
-              `/game/${payload.game.gameId}`;
-          }
-        }
-      );
-
-      socket.on(
-        "lobby:match-found",
-        (payload) => {
-          loadLobby();
-
-          if (
-            payload?.game?.gameId
-          ) {
-            window.location.href =
-              `/game/${payload.game.gameId}`;
-          }
-        }
-      );
-
-      return () => {
-        socket?.disconnect();
-      };
     }
 
-    const cleanup =
-      connect();
-
+    connect();
     return () => {
-      Promise.resolve(cleanup).then(
-        (fn) => fn?.()
-      );
+      mounted = false;
+      if (socket) socket.disconnect();
     };
-  }, [
-    isLoaded,
-    isSignedIn,
-  ]);
+  }, [isLoaded, isSignedIn, getToken, loadLobby, router]);
 
-  async function handleSearch(
-    value
-  ) {
+  async function handleSearch(value) {
     setSearch(value);
-
-    if (
-      value.trim().length < 2
-    ) {
+    if (value.trim().length < 2) {
       setPlayers([]);
       return;
     }
-
     try {
-      const response =
-        await searchPlayers(
-          getToken,
-          value
-        );
-
-      setPlayers(
-        response.data?.players ||
-        []
-      );
+      const response = await searchPlayers(getToken, value);
+      setPlayers(response.data?.players || []);
     } catch {
       setPlayers([]);
     }
   }
 
   async function handleChallenge() {
-    if (!selectedPlayer) {
-      return;
-    }
-
+    if (!selectedPlayer) return;
     try {
       setBusy(true);
       setError("");
-
-      await createChallenge(
-        getToken,
-        {
-          opponentClerkUserId:
-            selectedPlayer.clerk_user_id,
-
-          colorPreference,
-
-          timeControlSeconds:
-            timeControl,
-        }
-      );
-
+      await createChallenge(getToken, {
+        opponentClerkUserId: selectedPlayer.clerk_user_id,
+        colorPreference,
+        timeControlSeconds: timeControl,
+      });
       await loadLobby();
-
       setSelectedPlayer(null);
       setSearch("");
       setPlayers([]);
       setActivePanel(null);
     } catch (err) {
-      setError(
-        err.message ||
-        "Unable to send challenge."
-      );
+      setError(err.message || "Unable to send challenge.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleAccept(
-    challengeId
-  ) {
+  async function handleAccept(challengeId) {
     try {
       setBusy(true);
-
-      const response =
-        await acceptChallenge(
-          getToken,
-          challengeId
-        );
-
-      const game =
-        response.data?.game;
-
+      const response = await acceptChallenge(getToken, challengeId);
+      const game = response.data?.game;
       if (game?.gameId) {
-        window.location.href =
-          `/game/${game.gameId}`;
-
+        router.push(`/game/${game.gameId}`);
         return;
       }
-
       await loadLobby();
     } catch (err) {
-      setError(
-        err.message ||
-        "Unable to accept challenge."
-      );
+      setError(err.message || "Unable to accept challenge.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleDecline(
-    challengeId
-  ) {
+  async function handleDecline(challengeId) {
     try {
       setBusy(true);
-
-      await declineChallenge(
-        getToken,
-        challengeId
-      );
-
+      await declineChallenge(getToken, challengeId);
       await loadLobby();
     } catch (err) {
-      setError(
-        err.message ||
-        "Unable to decline challenge."
-      );
+      setError(err.message || "Unable to decline challenge.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleCancel(
-    challengeId
-  ) {
+  async function handleCancel(challengeId) {
     try {
       setBusy(true);
-
-      await cancelChallenge(
-        getToken,
-        challengeId
-      );
-
+      await cancelChallenge(getToken, challengeId);
       await loadLobby();
     } catch (err) {
-      setError(
-        err.message ||
-        "Unable to cancel challenge."
-      );
+      setError(err.message || "Unable to cancel challenge.");
     } finally {
       setBusy(false);
     }
@@ -363,39 +196,19 @@ export default function LobbyClient() {
     try {
       setBusy(true);
       setError("");
-
-      const response =
-        await joinMatchmaking(
-          getToken,
-          {
-            timeControlSeconds:
-              timeControl,
-
-            colorPreference:
-              "random",
-          }
-        );
-
-      const game =
-        response.data?.match?.game;
-
+      const response = await joinMatchmaking(getToken, {
+        timeControlSeconds: timeControl,
+        colorPreference: "random",
+      });
+      const game = response.data?.match?.game;
       if (game?.gameId) {
-        window.location.href =
-          `/game/${game.gameId}`;
-
+        router.push(`/game/${game.gameId}`);
         return;
       }
-
-      setActivePanel(
-        "matchmaking"
-      );
-
+      setActivePanel("matchmaking");
       await loadLobby();
     } catch (err) {
-      setError(
-        err.message ||
-        "Unable to join matchmaking."
-      );
+      setError(err.message || "Unable to join matchmaking.");
     } finally {
       setBusy(false);
     }
@@ -404,274 +217,300 @@ export default function LobbyClient() {
   async function stopQuickPlay() {
     try {
       setBusy(true);
-
-      await leaveMatchmaking(
-        getToken
-      );
-
+      await leaveMatchmaking(getToken);
       setActivePanel(null);
-
       await loadLobby();
     } catch (err) {
-      setError(
-        err.message ||
-        "Unable to stop matchmaking."
-      );
+      setError(err.message || "Unable to stop matchmaking.");
     } finally {
       setBusy(false);
     }
   }
 
-  const rating =
-    lobby?.user?.rating ||
-    1200;
-
-  const incoming =
-    lobby?.incomingChallenges ||
-    [];
-
-  const outgoing =
-    lobby?.outgoingChallenges ||
-    [];
-
-  const activeGames =
-    lobby?.activeGames ||
-    [];
-
-  const isSearching =
-    Boolean(lobby?.queue);
-
-  const displayName =
-    lobby?.user?.display_name ||
-    user?.firstName ||
-    user?.username ||
-    "Player";
-
-  const initials =
-    displayName
-      .split(" ")
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
+  async function handleReadNotifications() {
+    try {
+      const res = await markNotificationsRead(getToken);
+      setNotifications(res.data?.notifications || []);
+    } catch {
+      // ignore
+    }
+  }
 
   if (!isLoaded) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Loader2
-          className="animate-spin"
-          size={28}
-        />
-      </div>
+      <AlignItShell>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="animate-spin text-[#244634]" size={28} />
+        </div>
+      </AlignItShell>
     );
   }
 
+  // Signed-out gate — clearly separates account-required online play from instant guest AI play
   if (!isSignedIn) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        Please sign in to continue.
-      </div>
+      <AlignItShell>
+        <section className="mx-auto max-w-2xl px-5 py-16 text-center lg:py-24">
+          <p className="text-xs font-semibold text-[#9e761e]">
+            Account required for online multiplayer
+          </p>
+          <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#151515] sm:text-4xl [text-wrap:balance]">
+            Sign in to enter the competitive lobby.
+          </h1>
+          <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-[#5f5f59]">
+            Online matches, ratings, challenges, matchmaking, and match history
+            are tied to your Align It account. Want to practise right now? You
+            can play the computer anytime without signing up.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <SignInButton mode="modal">
+              <button
+                type="button"
+                className="rounded-lg bg-[#244634] px-6 py-3 text-sm font-semibold text-white hover:bg-[#1b3628]"
+              >
+                Sign in
+              </button>
+            </SignInButton>
+            <SignUpButton mode="modal">
+              <button
+                type="button"
+                className="rounded-lg border border-[#d6d6cd] bg-white px-6 py-3 text-sm font-semibold text-[#151515] hover:bg-[#fafaf7]"
+              >
+                Create account
+              </button>
+            </SignUpButton>
+          </div>
+          <div className="mt-8 border-t border-[#e2e2da] pt-6">
+            <Link
+              href="/play"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#244634] hover:underline"
+            >
+              Play against the computer without an account
+              <ArrowRight size={15} />
+            </Link>
+          </div>
+        </section>
+      </AlignItShell>
     );
   }
 
   if (loading && !lobby) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Loader2
-          className="animate-spin"
-          size={28}
-        />
-      </div>
+      <AlignItShell>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="animate-spin text-[#244634]" size={28} />
+        </div>
+      </AlignItShell>
     );
   }
+
+  const rating = lobby?.user?.rating || 1200;
+  const incoming = lobby?.incomingChallenges || [];
+  const outgoing = lobby?.outgoingChallenges || [];
+  const activeGames = lobby?.activeGames || [];
+  const isSearching = Boolean(lobby?.queue);
+  const unreadCount = notifications.filter((n) => !n.read).length;
+  const displayName =
+    lobby?.user?.display_name || user?.firstName || user?.username || "Player";
 
   return (
     <AlignItShell>
       <div className="mx-auto max-w-7xl px-5 py-8 lg:px-8 lg:py-10">
-
         {error && (
-          <div className="mb-6 flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="mb-6 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <span>{error}</span>
-
-            <button
-              onClick={() => setError("")}
-            >
-              <X size={17} />
+            <button type="button" onClick={() => setError("")} aria-label="Dismiss error">
+              <X size={16} />
             </button>
           </div>
         )}
 
-        <section className="mb-8 overflow-hidden rounded-[28px] bg-[#315c46] p-7 text-white lg:p-10">
-          <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+        {/* Welcome header */}
+        <section className="mb-8 rounded-2xl bg-[#244634] p-7 text-white lg:p-9">
+          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div>
-              <p className="mb-2 text-sm font-semibold uppercase tracking-[0.18em] text-white/60">
-                Welcome back
+              <p className="text-xs font-medium text-[#e9c878]">
+                {socketConnected ? "Live multiplayer connected" : "Connecting to match server…"}
               </p>
-
-              <h1 className="text-4xl font-black tracking-tight lg:text-5xl">
+              <h1 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight lg:text-4xl">
                 {displayName}
               </h1>
-
-              <p className="mt-3 max-w-xl text-sm leading-6 text-white/70">
-                Choose your next Morabaraba battle.
-                Find an opponent, challenge a friend,
-                or jump straight into matchmaking.
+              <p className="mt-2 max-w-xl text-sm leading-6 text-white/75">
+                Start quick matchmaking, challenge another player, or resume an
+                active match. All online moves are validated on the server.
               </p>
             </div>
 
-            <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 text-lg font-black">
-                {initials}
-              </div>
-
+            <div className="flex items-center gap-6">
               <div>
-                <p className="text-xs uppercase tracking-wider text-white/50">
-                  Rating
-                </p>
-
-                <p className="text-2xl font-black">
+                <p className="text-xs text-white/60">Rating</p>
+                <p className="font-[family-name:var(--font-jetbrains-mono)] text-2xl font-bold tabular-nums">
                   {rating}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setActivePanel(activePanel === "notifications" ? null : "notifications")
+                }
+                className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20"
+              >
+                <Bell size={16} />
+                <span>Notifications{unreadCount > 0 ? ` (${unreadCount})` : ""}</span>
+              </button>
             </div>
           </div>
         </section>
 
+        {/* Notifications panel */}
+        {activePanel === "notifications" && (
+          <section className="mb-8 rounded-2xl border border-[#e2e2da] bg-white p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold">
+                Notifications
+              </h2>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleReadNotifications}
+                  className="text-xs font-semibold text-[#244634] hover:underline"
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
+            <div className="divide-y divide-[#efefea]">
+              {notifications.length === 0 ? (
+                <p className="py-2 text-sm text-[#5f5f59]">No notifications yet.</p>
+              ) : (
+                notifications.map((n) => (
+                  <div key={n.id} className="py-3">
+                    <p className="text-sm font-semibold text-[#151515]">
+                      {n.title}
+                      {!n.read && (
+                        <span className="ml-2 text-xs font-medium text-[#9e761e]">
+                          New
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#5f5f59]">{n.body}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Primary actions */}
         <section className="mb-8 grid gap-4 md:grid-cols-3">
           <ActionCard
             icon={Swords}
             title="Quick Play"
-            text="Find a rated opponent automatically."
+            text="Find a rated opponent near your rating automatically."
             onClick={startQuickPlay}
-            loading={
-              busy &&
-              activePanel === "matchmaking"
-            }
+            loading={busy && activePanel === "matchmaking"}
           />
-
           <ActionCard
             icon={Users}
-            title="Challenge"
-            text="Find another Align It player."
-            onClick={() =>
-              setActivePanel("challenge")
-            }
+            title="Challenge Player"
+            text="Search members by username and send a match invite."
+            onClick={() => setActivePanel("challenge")}
           />
-
           <ActionCard
             icon={Gamepad2}
-            title="Custom Game"
-            text="Choose your opponent and settings."
-            onClick={() =>
-              setActivePanel("challenge")
-            }
+            title="Practice vs AI"
+            text="Warm up against six Minimax difficulty levels."
+            href="/play"
           />
         </section>
 
         {isSearching && (
-          <section className="mb-8 rounded-3xl border border-[#e5e5df] bg-white p-6">
-            <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#a97922]">
-                  Matchmaking
-                </p>
-
-                <h2 className="mt-1 text-xl font-black">
-                  Looking for an opponent...
-                </h2>
-
-                <p className="mt-1 text-sm text-[#6d6d68]">
-                  We are searching around your rating.
-                </p>
-              </div>
-
-              <button
-                onClick={stopQuickPlay}
-                disabled={busy}
-                className="rounded-xl border border-[#e5e5df] px-5 py-3 text-sm font-bold hover:bg-[#f5f5f0]"
-              >
-                Cancel
-              </button>
+          <section className="mb-8 flex flex-col justify-between gap-4 rounded-2xl border border-[#c9a24b] bg-white p-6 sm:flex-row sm:items-center">
+            <div>
+              <p className="text-xs font-semibold text-[#9e761e]">Matchmaking</p>
+              <h2 className="mt-0.5 font-[family-name:var(--font-plus-jakarta)] text-lg font-bold">
+                Searching for an opponent…
+              </h2>
+              <p className="mt-1 text-sm text-[#5f5f59]">
+                Time control {timeControl / 60} min · matching near rating {rating}
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={stopQuickPlay}
+              disabled={busy}
+              className="rounded-lg border border-[#e2e2da] px-5 py-2.5 text-sm font-semibold hover:bg-[#f5f5f0]"
+            >
+              Cancel search
+            </button>
           </section>
         )}
 
         {incoming.length > 0 && (
           <section className="mb-8">
-            <SectionTitle
-              title="Challenges"
-              count={incoming.length}
-            />
-
+            <SectionTitle title="Incoming challenges" count={incoming.length} />
             <div className="grid gap-3">
-              {incoming.map(
-                (challenge) => (
-                  <ChallengeCard
-                    key={challenge.id}
-                    challenge={challenge}
-                    incoming
-                    busy={busy}
-                    onAccept={() =>
-                      handleAccept(
-                        challenge.id
-                      )
-                    }
-                    onDecline={() =>
-                      handleDecline(
-                        challenge.id
-                      )
-                    }
-                  />
-                )
-              )}
+              {incoming.map((challenge) => (
+                <ChallengeCard
+                  key={challenge.id}
+                  challenge={challenge}
+                  incoming
+                  busy={busy}
+                  onAccept={() => handleAccept(challenge.id)}
+                  onDecline={() => handleDecline(challenge.id)}
+                />
+              ))}
             </div>
           </section>
         )}
 
         {outgoing.length > 0 && (
           <section className="mb-8">
-            <SectionTitle
-              title="Sent challenges"
-              count={outgoing.length}
-            />
-
+            <SectionTitle title="Sent challenges" count={outgoing.length} />
             <div className="grid gap-3">
-              {outgoing.map(
-                (challenge) => (
-                  <ChallengeCard
-                    key={challenge.id}
-                    challenge={challenge}
-                    busy={busy}
-                    onCancel={() =>
-                      handleCancel(
-                        challenge.id
-                      )
-                    }
-                  />
-                )
-              )}
+              {outgoing.map((challenge) => (
+                <ChallengeCard
+                  key={challenge.id}
+                  challenge={challenge}
+                  busy={busy}
+                  onCancel={() => handleCancel(challenge.id)}
+                />
+              ))}
             </div>
           </section>
         )}
 
-        <section className="mb-8">
-          <SectionTitle
-            title="Your games"
-            count={activeGames.length}
-          />
-
+        <section>
+          <SectionTitle title="Active games" count={activeGames.length} />
           {activeGames.length === 0 ? (
-            <EmptyGames />
+            <div className="rounded-2xl border border-dashed border-[#d4d4ca] bg-white/60 px-6 py-10 text-center">
+              <p className="font-semibold text-[#151515]">No active matches</p>
+              <p className="mt-1 text-sm text-[#5f5f59]">
+                Challenge a player or start Quick Play to begin a live game.
+              </p>
+            </div>
           ) : (
             <div className="grid gap-3">
-              {activeGames.map(
-                (game) => (
-                  <ActiveGame
-                    key={game.public_id}
-                    game={game}
-                  />
-                )
-              )}
+              {activeGames.map((game) => (
+                <Link
+                  key={game.public_id}
+                  href={`/game/${game.public_id}`}
+                  className="group flex flex-col justify-between gap-4 rounded-xl border border-[#e2e2da] bg-white p-5 transition-colors hover:border-[#c9a24b] sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <p className="font-semibold text-[#151515]">
+                      vs {game.opponent_display_name || game.opponent_username}
+                    </p>
+                    <p className="mt-1 text-xs text-[#5f5f59]">
+                      Rating {game.opponent_rating || 1200} · Playing {game.my_color} · {game.status}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#244634]">
+                    Open board
+                    <ArrowRight size={15} />
+                  </span>
+                </Link>
+              ))}
             </div>
           )}
         </section>
@@ -680,34 +519,16 @@ export default function LobbyClient() {
           <ChallengePanel
             search={search}
             players={players}
-            selectedPlayer={
-              selectedPlayer
-            }
-            colorPreference={
-              colorPreference
-            }
-            timeControl={
-              timeControl
-            }
+            selectedPlayer={selectedPlayer}
+            colorPreference={colorPreference}
+            timeControl={timeControl}
             busy={busy}
-            onSearch={
-              handleSearch
-            }
-            onSelect={
-              setSelectedPlayer
-            }
-            onColorChange={
-              setColorPreference
-            }
-            onTimeChange={
-              setTimeControl
-            }
-            onChallenge={
-              handleChallenge
-            }
-            onClose={() =>
-              setActivePanel(null)
-            }
+            onSearch={handleSearch}
+            onSelect={setSelectedPlayer}
+            onColorChange={setColorPreference}
+            onTimeChange={setTimeControl}
+            onChallenge={handleChallenge}
+            onClose={() => setActivePanel(null)}
           />
         )}
       </div>
@@ -715,191 +536,100 @@ export default function LobbyClient() {
   );
 }
 
-function ActionCard({
-  icon: Icon,
-  title,
-  text,
-  onClick,
-  loading,
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={loading}
-      className="group rounded-3xl border border-[#e5e5df] bg-white p-6 text-left transition hover:-translate-y-0.5 hover:border-[#d9a441] hover:shadow-lg"
-    >
-      <div className="mb-8 flex items-center justify-between">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f5f5f0] text-[#315c46]">
-          {loading ? (
-            <Loader2
-              size={21}
-              className="animate-spin"
-            />
-          ) : (
-            <Icon size={21} />
-          )}
-        </div>
-
-        <ArrowRight
-          size={19}
-          className="text-[#b5b5ae] transition group-hover:translate-x-1 group-hover:text-[#315c46]"
-        />
+function ActionCard({ icon: Icon, title, text, onClick, href, loading }) {
+  const inner = (
+    <>
+      <div className="mb-5 flex items-center justify-between text-[#244634]">
+        {loading ? <Loader2 size={20} className="animate-spin" /> : <Icon size={20} />}
+        <ArrowRight size={16} className="text-[#8a8a82] transition-transform group-hover:translate-x-1 group-hover:text-[#244634]" />
       </div>
-
-      <h3 className="text-lg font-black">
+      <h3 className="font-[family-name:var(--font-plus-jakarta)] text-base font-bold text-[#151515]">
         {title}
       </h3>
+      <p className="mt-1 text-sm leading-5 text-[#5f5f59]">{text}</p>
+    </>
+  );
 
-      <p className="mt-1 text-sm leading-6 text-[#6d6d68]">
-        {text}
-      </p>
+  if (href) {
+    return (
+      <Link
+        href={href}
+        className="group rounded-2xl border border-[#e2e2da] bg-white p-6 transition-colors hover:border-[#c9a24b]"
+      >
+        {inner}
+      </Link>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={loading}
+      className="group rounded-2xl border border-[#e2e2da] bg-white p-6 text-left transition-colors hover:border-[#c9a24b] disabled:opacity-60"
+    >
+      {inner}
     </button>
   );
 }
 
-function SectionTitle({
-  title,
-  count,
-}) {
+function SectionTitle({ title, count }) {
   return (
-    <div className="mb-4 flex items-center gap-3">
-      <h2 className="text-xl font-black">
+    <div className="mb-3 flex items-baseline gap-2.5">
+      <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#151515]">
         {title}
       </h2>
-
-      <span className="rounded-full bg-[#e9e9e3] px-2.5 py-1 text-xs font-bold">
+      <span className="font-[family-name:var(--font-jetbrains-mono)] text-xs tabular-nums text-[#5f5f59]">
         {count}
       </span>
     </div>
   );
 }
 
-function ChallengeCard({
-  challenge,
-  incoming,
-  busy,
-  onAccept,
-  onDecline,
-  onCancel,
-}) {
-  const name =
-    incoming
-      ? challenge.display_name ||
-        challenge.username
-      : challenge.display_name ||
-        challenge.username;
-
+function ChallengeCard({ challenge, incoming, busy, onAccept, onDecline, onCancel }) {
+  const name = challenge.display_name || challenge.username;
   return (
-    <div className="flex flex-col justify-between gap-5 rounded-2xl border border-[#e5e5df] bg-white p-5 sm:flex-row sm:items-center">
+    <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#e2e2da] bg-white p-5 sm:flex-row sm:items-center">
       <div>
-        <p className="font-black">
-          {name}
-        </p>
-
-        <p className="mt-1 text-sm text-[#6d6d68]">
-          Rating {challenge.rating || 1200}
-          {" · "}
-          {challenge.color_preference}
-          {" · "}
+        <p className="font-semibold text-[#151515]">{name}</p>
+        <p className="mt-1 text-xs text-[#5f5f59]">
+          Rating {challenge.rating || 1200} · {challenge.color_preference} ·{" "}
           {challenge.time_control_seconds
             ? `${challenge.time_control_seconds / 60} min`
             : "Unlimited"}
         </p>
       </div>
-
       <div className="flex gap-2">
         {incoming ? (
           <>
             <button
+              type="button"
               onClick={onAccept}
               disabled={busy}
-              className="rounded-xl bg-[#315c46] px-4 py-2.5 text-sm font-bold text-white"
+              className="rounded-lg bg-[#244634] px-4 py-2 text-xs font-semibold text-white"
             >
               Accept
             </button>
-
             <button
+              type="button"
               onClick={onDecline}
               disabled={busy}
-              className="rounded-xl border border-[#e5e5df] px-4 py-2.5 text-sm font-bold"
+              className="rounded-lg border border-[#e2e2da] px-4 py-2 text-xs font-semibold text-[#151515]"
             >
               Decline
             </button>
           </>
         ) : (
           <button
+            type="button"
             onClick={onCancel}
             disabled={busy}
-            className="rounded-xl border border-[#e5e5df] px-4 py-2.5 text-sm font-bold"
+            className="rounded-lg border border-[#e2e2da] px-4 py-2 text-xs font-semibold text-[#151515]"
           >
             Cancel
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-function ActiveGame({
-  game,
-}) {
-  return (
-    <a
-      href={`/game/${game.public_id}`}
-      className="group flex flex-col justify-between gap-5 rounded-2xl border border-[#e5e5df] bg-white p-5 transition hover:border-[#d9a441] sm:flex-row sm:items-center"
-    >
-      <div className="flex items-center gap-4">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#315c46] font-black text-white">
-          {game.my_color === "white"
-            ? "W"
-            : "B"}
-        </div>
-
-        <div>
-          <p className="font-black">
-            {game.opponent_display_name ||
-              game.opponent_username}
-          </p>
-
-          <p className="mt-1 text-sm text-[#6d6d68]">
-            Rating{" "}
-            {game.opponent_rating ||
-              1200}
-            {" · "}
-            {game.my_color}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <span className="rounded-full bg-[#f5f5f0] px-3 py-1.5 text-xs font-bold">
-          {game.status}
-        </span>
-
-        <ArrowRight
-          size={18}
-          className="text-[#6d6d68] transition group-hover:translate-x-1"
-        />
-      </div>
-    </a>
-  );
-}
-
-function EmptyGames() {
-  return (
-    <div className="rounded-3xl border border-dashed border-[#d7d7d0] bg-white/60 px-6 py-12 text-center">
-      <Gamepad2
-        className="mx-auto mb-3 text-[#9c9c95]"
-        size={28}
-      />
-
-      <p className="font-bold">
-        No active games
-      </p>
-
-      <p className="mt-1 text-sm text-[#6d6d68]">
-        Start a game to see it here.
-      </p>
     </div>
   );
 }
@@ -919,176 +649,109 @@ function ChallengePanel({
   onClose,
 }) {
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-5">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-[28px] bg-[#f5f5f0] p-6 sm:rounded-[28px] sm:p-8">
-        <div className="mb-6 flex items-center justify-between">
+    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-5">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-[#f5f5f0] p-6 sm:rounded-2xl sm:p-7">
+        <div className="mb-5 flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#a97922]">
-              New game
-            </p>
-
-            <h2 className="mt-1 text-2xl font-black">
-              Challenge a player
+            <p className="text-xs font-semibold text-[#9e761e]">New challenge</p>
+            <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#151515]">
+              Find an opponent
             </h2>
           </div>
-
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-xl p-2 hover:bg-white"
+            aria-label="Close dialog"
+            className="rounded-lg p-2 hover:bg-[#e9e9e2]"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
         <div className="relative">
           <Search
-            size={18}
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9c9c95]"
+            size={16}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5f5f59]"
           />
-
           <input
             value={search}
-            onChange={(event) =>
-              onSearch(
-                event.target.value
-              )
-            }
-            placeholder="Search username..."
-            className="w-full rounded-2xl border border-[#e0e0d9] bg-white py-4 pl-11 pr-4 outline-none focus:border-[#315c46]"
+            onChange={(event) => onSearch(event.target.value)}
+            placeholder="Try typing 'thabo', 'kagiso', or 'naledi'..."
+            className="w-full rounded-xl border border-[#d6d6cd] bg-white py-3 pl-10 pr-4 text-sm outline-none focus:border-[#244634]"
           />
         </div>
 
         <div className="mt-3 space-y-2">
-          {players.map(
-            (player) => (
-              <button
-                key={player.id}
-                onClick={() =>
-                  onSelect(player)
-                }
-                className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition ${
-                  selectedPlayer?.id ===
-                  player.id
-                    ? "border-[#315c46] bg-[#edf3ef]"
-                    : "border-[#e5e5df] bg-white"
-                }`}
-              >
-                <div>
-                  <p className="font-black">
-                    {player.display_name ||
-                      player.username}
-                  </p>
-
-                  <p className="mt-1 text-xs text-[#6d6d68]">
-                    @{player.username}
-                    {" · "}
-                    Rating{" "}
-                    {player.rating ||
-                      1200}
-                  </p>
-                </div>
-
-                <span className="text-xs font-bold text-[#315c46]">
-                  Select
-                </span>
-              </button>
-            )
-          )}
+          {players.map((player) => (
+            <button
+              key={player.id}
+              type="button"
+              onClick={() => onSelect(player)}
+              className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition-colors ${
+                selectedPlayer?.id === player.id
+                  ? "border-[#244634] bg-[#edf3ef]"
+                  : "border-[#e2e2da] bg-white hover:border-[#c9a24b]"
+              }`}
+            >
+              <div>
+                <p className="text-sm font-semibold text-[#151515]">
+                  {player.display_name || player.username}
+                </p>
+                <p className="mt-0.5 text-xs text-[#5f5f59]">
+                  @{player.username} · Rating {player.rating || 1200}
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-[#244634]">
+                {selectedPlayer?.id === player.id ? "Selected" : "Select"}
+              </span>
+            </button>
+          ))}
         </div>
 
         {selectedPlayer && (
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <label className="block">
-              <span className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#6d6d68]">
+              <span className="mb-1.5 block text-xs font-semibold text-[#5f5f59]">
                 Your color
               </span>
-
               <select
-                value={
-                  colorPreference
-                }
-                onChange={(event) =>
-                  onColorChange(
-                    event.target.value
-                  )
-                }
-                className="w-full rounded-xl border border-[#e0e0d9] bg-white px-4 py-3 outline-none"
+                value={colorPreference}
+                onChange={(event) => onColorChange(event.target.value)}
+                className="w-full rounded-lg border border-[#d6d6cd] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#244634]"
               >
-                <option value="random">
-                  Random
-                </option>
-
-                <option value="white">
-                  White
-                </option>
-
-                <option value="black">
-                  Black
-                </option>
+                <option value="random">Random</option>
+                <option value="white">White</option>
+                <option value="black">Black</option>
               </select>
             </label>
 
             <label className="block">
-              <span className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#6d6d68]">
+              <span className="mb-1.5 block text-xs font-semibold text-[#5f5f59]">
                 Time control
               </span>
-
               <select
-                value={
-                  timeControl
-                }
-                onChange={(event) =>
-                  onTimeChange(
-                    Number(
-                      event.target.value
-                    )
-                  )
-                }
-                className="w-full rounded-xl border border-[#e0e0d9] bg-white px-4 py-3 outline-none"
+                value={timeControl}
+                onChange={(event) => onTimeChange(Number(event.target.value))}
+                className="w-full rounded-lg border border-[#d6d6cd] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#244634]"
               >
-                <option value={60}>
-                  1 minute
-                </option>
-
-                <option value={180}>
-                  3 minutes
-                </option>
-
-                <option value={300}>
-                  5 minutes
-                </option>
-
-                <option value={600}>
-                  10 minutes
-                </option>
-
-                <option value={900}>
-                  15 minutes
-                </option>
-
-                <option value={1800}>
-                  30 minutes
-                </option>
+                <option value={60}>1 minute</option>
+                <option value={180}>3 minutes</option>
+                <option value={300}>5 minutes</option>
+                <option value={600}>10 minutes</option>
+                <option value={900}>15 minutes</option>
+                <option value={1800}>30 minutes</option>
               </select>
             </label>
           </div>
         )}
 
         <button
+          type="button"
           onClick={onChallenge}
-          disabled={
-            !selectedPlayer ||
-            busy
-          }
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#315c46] px-5 py-4 font-black text-white disabled:cursor-not-allowed disabled:opacity-40"
+          disabled={!selectedPlayer || busy}
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-[#244634] px-5 py-3 text-sm font-semibold text-white hover:bg-[#1b3628] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {busy && (
-            <Loader2
-              size={18}
-              className="animate-spin"
-            />
-          )}
-
+          {busy && <Loader2 size={16} className="animate-spin" />}
           Send challenge
         </button>
       </div>

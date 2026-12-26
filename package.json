@@ -1,0 +1,20 @@
+{
+  "name": "morabaraba",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "game-engine",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "node server.js",
+    "build": "npm run build --workspace=frontend",
+    "start": "NODE_ENV=production node server.js",
+    "lint": "npm run lint --workspace=frontend",
+    "test:engine": "npm test --workspace=game-engine"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

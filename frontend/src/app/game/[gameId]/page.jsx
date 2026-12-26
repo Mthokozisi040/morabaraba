@@ -1,0 +1,411 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  ArrowLeft,
+  Flag,
+  Loader2,
+  RefreshCw,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import {
+  ACTIONS,
+  GAME_STATUS,
+  PHASES,
+  PLAYERS,
+  canPlayerFly,
+  getAvailableCaptureTargets,
+  getLegalMoves,
+  getProtectedPositions,
+} from "morabaraba-game-engine";
+import { SignInButton, useAuth } from "../../../lib/auth";
+import { createSocket } from "../../../lib/socket";
+import { playSound } from "../../../lib/sound";
+import AlignItShell from "../../../components/AlignItShell";
+import MorabarabaBoard from "../../../components/MorabarabaBoard";
+import ReplayModal, { formatMoveNotation } from "../../../components/ReplayModal";
+
+export default function OnlineGamePage() {
+  const params = useParams();
+  const gameId = params?.gameId;
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+
+  const [game, setGame] = useState(null);
+  const [playerColor, setPlayerColor] = useState(null);
+  const [connectedPlayers, setConnectedPlayers] = useState(1);
+  const [socketReady, setSocketReady] = useState(false);
+  const [selectedPos, setSelectedPos] = useState(null);
+  const [flipped, setFlipped] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [showReplay, setShowReplay] = useState(false);
+  const socketRef = useRef(null);
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !gameId) return;
+    let mounted = true;
+    let socket;
+
+    async function connect() {
+      socket = await createSocket(getToken);
+      if (!mounted) {
+        socket.disconnect();
+        return;
+      }
+      socketRef.current = socket;
+
+      socket.on("connect", () => {
+        setSocketReady(true);
+        socket.emit("game:join", { gameId });
+      });
+
+      socket.on("disconnect", () => {
+        setSocketReady(false);
+      });
+
+      socket.on("game:state", (payload) => {
+        if (payload?.game) {
+          setGame(payload.game);
+          setSelectedPos(null);
+          setErrorMsg("");
+        }
+        if (payload?.playerColor) {
+          setPlayerColor(payload.playerColor);
+          setFlipped(payload.playerColor === PLAYERS.BLACK);
+        }
+      });
+
+      socket.on("game:move", (payload) => {
+        if (payload?.action?.type === ACTIONS.CAPTURE) {
+          playSound("capture", true);
+        } else if (payload?.game?.pendingCapture) {
+          playSound("mill", true);
+        } else {
+          playSound("move", true);
+        }
+      });
+
+      socket.on("game:presence", (payload) => {
+        if (typeof payload?.connectedPlayers === "number") {
+          setConnectedPlayers(payload.connectedPlayers);
+        }
+      });
+
+      socket.on("game:finished", (payload) => {
+        if (payload?.game) {
+          setGame(payload.game);
+          playSound("win", true);
+        }
+      });
+
+      socket.on("game:error", (payload) => {
+        setErrorMsg(payload?.message || "Server rejected move.");
+        playSound("error", true);
+      });
+    }
+
+    connect();
+    return () => {
+      mounted = false;
+      if (socket) socket.disconnect();
+    };
+  }, [isLoaded, isSignedIn, gameId, getToken]);
+
+  const isMyTurn = Boolean(
+    game &&
+      playerColor &&
+      game.status === GAME_STATUS.ACTIVE &&
+      game.currentPlayer === playerColor
+  );
+
+  const legalMoves = useMemo(() => {
+    if (!game || !isMyTurn) return [];
+    return getLegalMoves(game);
+  }, [game, isMyTurn]);
+
+  const legalTargets = useMemo(() => {
+    if (!game || !isMyTurn || game.pendingCapture) return [];
+    if (game.phase === PHASES.PLACEMENT) return legalMoves.map((m) => m.position);
+    if (selectedPos === null) return [];
+    return legalMoves.filter((m) => m.from === selectedPos).map((m) => m.to);
+  }, [game, isMyTurn, legalMoves, selectedPos]);
+
+  const captureTargets = useMemo(() => {
+    if (!game || !isMyTurn || !game.pendingCapture) return [];
+    return getAvailableCaptureTargets(game);
+  }, [game, isMyTurn]);
+
+  const protectedPositions = useMemo(() => {
+    if (!game || !game.pendingCapture) return [];
+    return getProtectedPositions(game);
+  }, [game]);
+
+  function emitAction(action) {
+    if (!socketRef.current) return;
+    // Never send board state — send ONLY the requested action to the authoritative server
+    socketRef.current.emit("game:move", { gameId, action });
+  }
+
+  function handleNodeClick(pos) {
+    if (!game || !isMyTurn) return;
+    setErrorMsg("");
+
+    if (game.pendingCapture) {
+      if (!captureTargets.includes(pos)) {
+        setErrorMsg(
+          protectedPositions.includes(pos)
+            ? "Cannot capture a protected mill while other pieces exist."
+            : "Select a highlighted opponent piece."
+        );
+        return;
+      }
+      emitAction({ type: ACTIONS.CAPTURE, position: pos });
+      return;
+    }
+
+    if (game.phase === PHASES.PLACEMENT) {
+      if (game.board[pos] !== null) return;
+      emitAction({ type: ACTIONS.PLACE, position: pos });
+      return;
+    }
+
+    const occupant = game.board[pos];
+    if (occupant === playerColor) {
+      setSelectedPos(pos === selectedPos ? null : pos);
+      return;
+    }
+    if (selectedPos !== null && occupant === null && legalTargets.includes(pos)) {
+      emitAction({ type: ACTIONS.MOVE, from: selectedPos, to: pos });
+    }
+  }
+
+  function handleResign() {
+    if (!socketRef.current || !game || game.status !== GAME_STATUS.ACTIVE) return;
+    socketRef.current.emit("game:resign", { gameId });
+  }
+
+  if (!isLoaded) {
+    return (
+      <AlignItShell>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="animate-spin text-[#244634]" size={28} />
+        </div>
+      </AlignItShell>
+    );
+  }
+
+  if (!isSignedIn) {
+    return (
+      <AlignItShell>
+        <section className="mx-auto max-w-xl px-5 py-20 text-center">
+          <h1 className="font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold">
+            Sign in to join this match
+          </h1>
+          <p className="mt-2 text-sm text-[#5f5f59]">
+            Online multiplayer games require an authenticated Align It account.
+          </p>
+          <div className="mt-6">
+            <SignInButton mode="modal">
+              <button
+                type="button"
+                className="rounded-lg bg-[#244634] px-6 py-2.5 text-sm font-semibold text-white"
+              >
+                Sign in
+              </button>
+            </SignInButton>
+          </div>
+        </section>
+      </AlignItShell>
+    );
+  }
+
+  if (!game) {
+    return (
+      <AlignItShell>
+        <div className="mx-auto max-w-2xl px-5 py-20 text-center">
+          {errorMsg ? (
+            <>
+              <h1 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#151515]">
+                Could not load match
+              </h1>
+              <p className="mt-2 text-sm text-[#5f5f59]">{errorMsg}</p>
+              <Link
+                href="/lobby"
+                className="mt-6 inline-block rounded-lg bg-[#244634] px-5 py-2.5 text-sm font-semibold text-white"
+              >
+                Back to lobby
+              </Link>
+            </>
+          ) : (
+            <div className="flex flex-col items-center gap-3">
+              <Loader2 className="animate-spin text-[#244634]" size={28} />
+              <p className="text-sm text-[#5f5f59]">Connecting to live match…</p>
+            </div>
+          )}
+        </div>
+      </AlignItShell>
+    );
+  }
+
+  return (
+    <AlignItShell>
+      <div className="mx-auto max-w-7xl px-5 py-8 lg:px-8">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[#e2e2da] pb-4">
+          <div className="flex items-center gap-4">
+            <Link
+              href="/lobby"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5f5f59] hover:text-[#151515]"
+            >
+              <ArrowLeft size={16} />
+              Lobby
+            </Link>
+            <div>
+              <h1 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold">
+                Online Match {gameId}
+              </h1>
+              <p className="text-xs text-[#5f5f59]">
+                {socketReady ? "Real-time connected" : "Reconnecting…"} ·{" "}
+                {connectedPlayers} player{connectedPlayers === 1 ? "" : "s"} in room · Playing as{" "}
+                <span className="capitalize font-semibold">{playerColor}</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFlipped((f) => !f)}
+              aria-label="Flip board"
+              className="rounded-lg border border-[#e2e2da] bg-white p-2 text-[#5f5f59] hover:text-[#151515]"
+            >
+              <RefreshCw size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((s) => !s)}
+              aria-label="Toggle sound"
+              className="rounded-lg border border-[#e2e2da] bg-white p-2 text-[#5f5f59] hover:text-[#151515]"
+            >
+              {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+            </button>
+            <button
+              type="button"
+              onClick={handleResign}
+              disabled={game.status !== GAME_STATUS.ACTIVE}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e2da] bg-white px-3 py-2 text-xs font-semibold text-[#151515] disabled:opacity-40"
+            >
+              <Flag size={14} />
+              Resign
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          <MorabarabaBoard
+            board={game.board}
+            currentPlayer={game.currentPlayer}
+            selectedPos={selectedPos}
+            legalTargets={legalTargets}
+            captureTargets={captureTargets}
+            protectedPositions={protectedPositions}
+            highlightedMill={game.lastFormedMill}
+            lastMove={game.lastMove}
+            interactive={isMyTurn}
+            showCoords
+            flipped={flipped}
+            onNodeClick={handleNodeClick}
+          />
+
+          <aside className="space-y-4">
+            <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
+              <p className="text-xs font-semibold text-[#9e761e]">
+                {game.status === GAME_STATUS.ACTIVE
+                  ? game.pendingCapture
+                    ? "Capture required"
+                    : canPlayerFly(game, game.currentPlayer)
+                    ? "Flying phase"
+                    : `${game.phase} phase`
+                  : "Match ended"}
+              </p>
+              <h2 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-lg font-bold">
+                {game.status === GAME_STATUS.ACTIVE
+                  ? isMyTurn
+                    ? "Your turn"
+                    : "Opponent's turn"
+                  : game.status === GAME_STATUS.DRAW
+                  ? "Game drawn"
+                  : `${game.winner} wins`}
+              </h2>
+              {errorMsg && (
+                <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {errorMsg}
+                </p>
+              )}
+              {game.status !== GAME_STATUS.ACTIVE && (
+                <button
+                  type="button"
+                  onClick={() => setShowReplay(true)}
+                  className="mt-4 w-full rounded-lg bg-[#244634] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Review replay
+                </button>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
+              <h3 className="mb-3 text-xs font-semibold text-[#5f5f59]">
+                Pieces count
+              </h3>
+              <div className="space-y-2 text-xs font-[family-name:var(--font-jetbrains-mono)] tabular-nums">
+                <div className="flex justify-between">
+                  <span>White</span>
+                  <span>
+                    Hand {game.piecesRemaining?.white ?? 0} · Board{" "}
+                    {game.piecesOnBoard?.white ?? 0}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Black</span>
+                  <span>
+                    Hand {game.piecesRemaining?.black ?? 0} · Board{" "}
+                    {game.piecesOnBoard?.black ?? 0}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
+              <h3 className="mb-3 text-xs font-semibold text-[#5f5f59]">
+                Move history
+              </h3>
+              <div className="max-h-60 space-y-1 overflow-y-auto">
+                {(game.moveHistory || []).length === 0 ? (
+                  <p className="text-xs text-[#5f5f59]">Waiting for first move.</p>
+                ) : (
+                  game.moveHistory.map((m, idx) => (
+                    <div
+                      key={`${idx}-${m.type}`}
+                      className="flex justify-between rounded px-2 py-1 text-xs font-[family-name:var(--font-jetbrains-mono)] tabular-nums"
+                    >
+                      <span className="text-[#5f5f59]">
+                        {idx + 1}. {m.player === "white" ? "W" : "B"}
+                      </span>
+                      <span>{formatMoveNotation(m)}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      {showReplay && (
+        <ReplayModal game={game} onClose={() => setShowReplay(false)} />
+      )}
+    </AlignItShell>
+  );
+}

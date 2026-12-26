@@ -52,51 +52,36 @@ app.set(
 
 app.use(
   helmet({
-    crossOriginResourcePolicy:
-      false,
+    crossOriginResourcePolicy: false,
+    contentSecurityPolicy: false,
+    frameguard: false,
   })
 );
 
 const allowedOrigins =
   env.corsOrigins
     .split(",")
-    .map(
-      (origin) =>
-        origin.trim()
-    )
+    .map((origin) => origin.trim())
     .filter(Boolean);
 
 app.use(
   cors({
-    origin(
-      origin,
-      callback
-    ) {
+    origin(origin, callback) {
       /*
-       * Allow non-browser requests.
+       * Allow non-browser and same-origin requests,
+       * configured origins, and AI Studio preview domains.
        */
-      if (!origin) {
-        return callback(
-          null,
-          true
-        );
-      }
-
       if (
-        allowedOrigins.includes(
-          origin
-        )
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        /^https?:\/\/localhost(:\d+)?$/.test(origin) ||
+        /^https:\/\/[a-z0-9-]+\.run\.app$/.test(origin)
       ) {
-        return callback(
-          null,
-          true
-        );
+        return callback(null, true);
       }
 
       return callback(
-        new Error(
-          "Origin is not allowed by CORS."
-        )
+        new Error("Origin is not allowed by CORS.")
       );
     },
 
@@ -200,6 +185,8 @@ app.get(
   }
 );
 
+const platformRoutes = require("./routes/platform.routes");
+
 /*
  * Public health endpoint.
  */
@@ -208,9 +195,16 @@ app.use(
   healthRoutes
 );
 
-
 app.use(
   clerkAuthMiddleware
+);
+
+/*
+ * Platform community & profile features (mixed public reads + guarded writes)
+ */
+app.use(
+  "/api/platform",
+  platformRoutes
 );
 
 /*

@@ -56,25 +56,24 @@ async function searchPlayers(req, res, next) {
   }
 }
 
+const { notifyUser } = require("../socket/lobby.socket");
+
 async function createChallenge(req, res) {
   try {
     const challenge =
       await lobbyService.createChallenge({
-        challengerClerkUserId:
-          req.clerkUserId,
-        challengedClerkUserId:
-          req.body.opponentClerkUserId,
-        colorPreference:
-          req.body.colorPreference || "random",
-        timeControlSeconds:
-          req.body.timeControlSeconds ?? null,
+        challengerClerkUserId: req.clerkUserId,
+        challengedClerkUserId: req.body.opponentClerkUserId,
+        colorPreference: req.body.colorPreference || "random",
+        timeControlSeconds: req.body.timeControlSeconds ?? null,
       });
 
-    return successResponse(
-      res,
-      { challenge },
-      201
-    );
+    const io = req.app.get("io");
+    if (io) {
+      notifyUser(io, req.body.opponentClerkUserId, "lobby:challenge", { challenge });
+    }
+
+    return successResponse(res, { challenge }, 201);
   } catch (error) {
     return handleError(res, error);
   }
@@ -82,16 +81,18 @@ async function createChallenge(req, res) {
 
 async function acceptChallenge(req, res) {
   try {
-    const result =
-      await lobbyService.acceptChallenge(
-        req.params.challengeId,
-        req.clerkUserId
-      );
-
-    return successResponse(
-      res,
-      result
+    const result = await lobbyService.acceptChallenge(
+      req.params.challengeId,
+      req.clerkUserId
     );
+
+    const io = req.app.get("io");
+    if (io && result?.challenger?.clerk_user_id) {
+      notifyUser(io, result.challenger.clerk_user_id, "lobby:challenge:accepted", result);
+      notifyUser(io, result.challenged.clerk_user_id, "lobby:challenge:accepted", result);
+    }
+
+    return successResponse(res, result);
   } catch (error) {
     return handleError(res, error);
   }
@@ -99,16 +100,12 @@ async function acceptChallenge(req, res) {
 
 async function declineChallenge(req, res) {
   try {
-    const challenge =
-      await lobbyService.declineChallenge(
-        req.params.challengeId,
-        req.clerkUserId
-      );
-
-    return successResponse(
-      res,
-      { challenge }
+    const challenge = await lobbyService.declineChallenge(
+      req.params.challengeId,
+      req.clerkUserId
     );
+
+    return successResponse(res, { challenge });
   } catch (error) {
     return handleError(res, error);
   }
@@ -116,16 +113,12 @@ async function declineChallenge(req, res) {
 
 async function cancelChallenge(req, res) {
   try {
-    const challenge =
-      await lobbyService.cancelChallenge(
-        req.params.challengeId,
-        req.clerkUserId
-      );
-
-    return successResponse(
-      res,
-      { challenge }
+    const challenge = await lobbyService.cancelChallenge(
+      req.params.challengeId,
+      req.clerkUserId
     );
+
+    return successResponse(res, { challenge });
   } catch (error) {
     return handleError(res, error);
   }
@@ -133,21 +126,24 @@ async function cancelChallenge(req, res) {
 
 async function joinMatchmaking(req, res) {
   try {
-    const result =
-      await lobbyService.joinMatchmaking({
-        clerkUserId:
-          req.clerkUserId,
-        timeControlSeconds:
-          req.body.timeControlSeconds ?? null,
-        colorPreference:
-          req.body.colorPreference || "random",
-      });
+    const result = await lobbyService.joinMatchmaking({
+      clerkUserId: req.clerkUserId,
+      timeControlSeconds: req.body.timeControlSeconds ?? null,
+      colorPreference: req.body.colorPreference || "random",
+    });
 
-    return successResponse(
-      res,
-      result,
-      201
-    );
+    const io = req.app.get("io");
+    if (io && result?.match?.game) {
+      const { firstUser, secondUser, game } = result.match;
+      if (firstUser?.clerk_user_id) {
+        notifyUser(io, firstUser.clerk_user_id, "lobby:match-found", { game });
+      }
+      if (secondUser?.clerk_user_id) {
+        notifyUser(io, secondUser.clerk_user_id, "lobby:match-found", { game });
+      }
+    }
+
+    return successResponse(res, result, 201);
   } catch (error) {
     return handleError(res, error);
   }

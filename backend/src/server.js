@@ -17,6 +17,8 @@ const io = createSocketServer(
   httpServer
 );
 
+app.set("io", io);
+
 let server;
 
 async function startServer() {
@@ -28,11 +30,12 @@ async function startServer() {
     await testDatabaseConnection();
 
     console.log(
-      "[DATABASE] Neon PostgreSQL connected."
+      "[DATABASE] Database ready."
     );
 
     server = httpServer.listen(
       env.port,
+      "0.0.0.0",
       () => {
         console.log("");
         console.log(

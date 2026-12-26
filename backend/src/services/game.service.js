@@ -27,124 +27,83 @@ async function createGame({
   gameId,
   creatorClerkUserId,
   opponentClerkUserId,
-  playerColor = "white",
+  playerColor,
+  creatorColor,
   timeControl = null,
+  gameType = "casual",
 }) {
   if (!gameId) {
-    throw new Error(
-      "gameId is required"
-    );
+    throw new Error("gameId is required");
   }
 
   if (!creatorClerkUserId) {
-    throw new Error(
-      "creatorClerkUserId is required"
-    );
+    throw new Error("creatorClerkUserId is required");
   }
 
   if (!opponentClerkUserId) {
-    throw new Error(
-      "opponentClerkUserId is required"
-    );
+    throw new Error("opponentClerkUserId is required");
   }
 
-  if (
-    creatorClerkUserId ===
-    opponentClerkUserId
-  ) {
-    throw new Error(
-      "A player cannot play against themselves."
-    );
+  if (creatorClerkUserId === opponentClerkUserId) {
+    throw new Error("A player cannot play against themselves.");
   }
 
-  if (
-    playerColor !== "white" &&
-    playerColor !== "black"
-  ) {
-    throw new Error(
-      "playerColor must be white or black."
-    );
+  const rawColor = playerColor || creatorColor || "white";
+  let resolvedColor = rawColor;
+  if (rawColor === "random") {
+    resolvedColor = Math.random() >= 0.5 ? "white" : "black";
   }
 
-  const existingGame =
-    await repository.findGameByPublicId(
-      gameId
-    );
+  if (resolvedColor !== "white" && resolvedColor !== "black") {
+    throw new Error("playerColor must be white, black, or random.");
+  }
 
+  const existingGame = await repository.findGameByPublicId(gameId);
   if (existingGame) {
-    throw new Error(
-      "Game already exists."
-    );
+    throw new Error("Game already exists.");
   }
 
-  /*
-   * IMPORTANT:
-   *
-   * Both users are verified against Clerk.
-   *
-   * This also synchronizes them into Neon.
-   */
-  const creatorUser =
-    await getOrCreateUser(
-      creatorClerkUserId
-    );
+  const creatorUser = await getOrCreateUser(creatorClerkUserId);
+  const opponentUser = await getOrCreateUser(opponentClerkUserId);
 
-  const opponentUser =
-    await getOrCreateUser(
-      opponentClerkUserId
-    );
-
-  /*
-   * Decide colors on the server.
-   */
   let whitePlayerId;
   let blackPlayerId;
   let whiteUserId;
   let blackUserId;
 
-  if (
-    playerColor === "white"
-  ) {
-    whitePlayerId =
-      creatorClerkUserId;
-
-    blackPlayerId =
-      opponentClerkUserId;
-
-    whiteUserId =
-      creatorUser.id;
-
-    blackUserId =
-      opponentUser.id;
+  if (resolvedColor === "white") {
+    whitePlayerId = creatorClerkUserId;
+    blackPlayerId = opponentClerkUserId;
+    whiteUserId = creatorUser.id;
+    blackUserId = opponentUser.id;
   } else {
-    whitePlayerId =
-      opponentClerkUserId;
-
-    blackPlayerId =
-      creatorClerkUserId;
-
-    whiteUserId =
-      opponentUser.id;
-
-    blackUserId =
-      creatorUser.id;
+    whitePlayerId = opponentClerkUserId;
+    blackPlayerId = creatorClerkUserId;
+    whiteUserId = opponentUser.id;
+    blackUserId = creatorUser.id;
   }
 
-  const state =
-    createInitialState({
-      gameId,
-      whitePlayerId,
-      blackPlayerId,
-      timeControl,
-    });
+  const clocks = timeControl
+    ? {
+        whiteMs: Number(timeControl) * 1000,
+        blackMs: Number(timeControl) * 1000,
+      }
+    : null;
 
-  await repository.createGame(
-    state,
-    {
-      whiteUserId,
-      blackUserId,
-    }
-  );
+  const state = createInitialState({
+    gameId,
+    whitePlayerId,
+    blackPlayerId,
+    timeControl: timeControl ? Number(timeControl) : null,
+    clocks,
+  });
+
+  state.gameType = gameType;
+
+  await repository.createGame(state, {
+    whiteUserId,
+    blackUserId,
+  });
 
   return state;
 }
