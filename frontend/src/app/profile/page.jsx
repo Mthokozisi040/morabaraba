@@ -183,12 +183,12 @@ export default function ProfilePage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-12">
-        <div className="border-b border-[#e2e2da] pb-8">
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
+        <div className="border-b border-[#e2e2da] pb-6 sm:pb-8">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
             Account & stats
           </p>
-          <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+          <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-4xl">
             {profile?.display_name || profile?.username || "Player profile"}
           </h1>
           <p className="mt-1 text-sm text-[#5f5f59]">
@@ -241,9 +241,9 @@ export default function ProfilePage() {
           </p>
         )}
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[400px_1fr]">
+        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-8">
           {/* Edit profile form */}
-          <section className="rounded-xl border border-[#e2e2da] bg-white p-6">
+          <section className="min-w-0 rounded-xl border border-[#e2e2da] bg-white p-5 sm:p-6">
             <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#151515]">
               Edit profile
             </h2>
@@ -305,8 +305,8 @@ export default function ProfilePage() {
           </section>
 
           {/* Match history & Achievements */}
-          <div className="space-y-8">
-            <section className="rounded-xl border border-[#e2e2da] bg-white p-6">
+          <div className="min-w-0 space-y-6 sm:space-y-8">
+            <section className="rounded-xl border border-[#e2e2da] bg-white p-5 sm:p-6">
               <div className="flex items-center justify-between gap-4 border-b border-[#eeeee7] pb-4">
                 <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#151515]">
                   Match history & replays

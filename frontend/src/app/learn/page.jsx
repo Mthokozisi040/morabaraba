@@ -58,13 +58,13 @@ const DIAGRAMS = {
 export default function LearnPage() {
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
         {/* Hero Header */}
-        <div className="border-b border-[#e2e2da] pb-8">
+        <div className="border-b border-[#e2e2da] pb-6 sm:pb-8">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
             Rules & strategy guide
           </p>
-          <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+          <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-4xl">
             Master the art of Morabaraba
           </h1>
           <p className="mt-3 max-w-2xl text-base leading-relaxed text-[#5f5f59]">
@@ -127,8 +127,8 @@ export default function LearnPage() {
         {/* Illustrated Lessons */}
         <section className="mt-14 space-y-14">
           {/* Lesson 1 */}
-          <div className="grid items-center gap-8 border-t border-[#e2e2da] pt-10 lg:grid-cols-[1fr_380px]">
-            <div>
+          <div className="grid items-center gap-6 border-t border-[#e2e2da] pt-8 sm:gap-8 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+            <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#244634]">
                 <Compass size={16} />
                 Authentic board geometry
@@ -146,7 +146,7 @@ export default function LearnPage() {
                 <li>Bottom-left ray: <span className="font-[family-name:var(--font-jetbrains-mono)] text-[#151515]">a1 — b2 — c3</span></li>
               </ul>
             </div>
-            <div>
+            <div className="min-w-0">
               <MorabarabaBoard
                 board={DIAGRAMS.diagonal.board}
                 highlightedMill={DIAGRAMS.diagonal.highlightedMill}
@@ -161,8 +161,8 @@ export default function LearnPage() {
           </div>
 
           {/* Lesson 2 */}
-          <div className="grid items-center gap-8 border-t border-[#e2e2da] pt-10 lg:grid-cols-[380px_1fr]">
-            <div className="order-2 lg:order-1">
+          <div className="grid items-center gap-6 border-t border-[#e2e2da] pt-8 sm:gap-8 sm:pt-10 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+            <div className="order-2 min-w-0 lg:order-1">
               <MorabarabaBoard
                 board={DIAGRAMS.protected.board}
                 protectedPositions={DIAGRAMS.protected.protectedPositions}
@@ -176,7 +176,7 @@ export default function LearnPage() {
                 Black&apos;s mill carries a shield; only the loose stone is capturable.
               </p>
             </div>
-            <div className="order-1 lg:order-2">
+            <div className="order-1 min-w-0 lg:order-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#244634]">
                 <Shield size={16} />
                 Capturing rules
@@ -194,8 +194,8 @@ export default function LearnPage() {
           </div>
 
           {/* Lesson 3 */}
-          <div className="grid items-center gap-8 border-t border-[#e2e2da] pt-10 lg:grid-cols-[1fr_380px]">
-            <div>
+          <div className="grid items-center gap-6 border-t border-[#e2e2da] pt-8 sm:gap-8 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+            <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#244634]">
                 <Sparkles size={16} />
                 Endgame mastery
@@ -210,7 +210,7 @@ export default function LearnPage() {
                 When reduced to three stones, leverage <strong className="text-[#151515]">flying</strong> to disrupt your opponent&apos;s setups before they close a fork.
               </p>
             </div>
-            <div>
+            <div className="min-w-0">
               <MorabarabaBoard
                 board={DIAGRAMS.flying.board}
                 hintMove={DIAGRAMS.flying.hintMove}
@@ -227,7 +227,7 @@ export default function LearnPage() {
         </section>
 
         {/* Win & Draw Conditions */}
-        <section className="mt-14 rounded-2xl border border-[#e2e2da] bg-white p-6 sm:p-8">
+        <section className="mt-10 rounded-2xl border border-[#e2e2da] bg-white p-5 sm:mt-14 sm:p-8">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#9e761e]">
             <BookOpen size={16} />
             Victory & draws

@@ -66,16 +66,16 @@ export default function PlayersPage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-12">
-        <div className="flex flex-col justify-between gap-6 border-b border-[#e2e2da] pb-8 md:flex-row md:items-end">
-          <div>
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
+        <div className="flex flex-col justify-between gap-5 border-b border-[#e2e2da] pb-6 sm:gap-6 sm:pb-8 md:flex-row md:items-end">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
               Community
             </p>
-            <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+            <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-4xl">
               Player directory
             </h1>
-            <p className="mt-2 max-w-2xl text-base text-[#5f5f59]">
+            <p className="mt-2 max-w-2xl text-sm text-[#5f5f59] sm:text-base">
               Browse active Morabaraba players, compare Elo ratings and match records, and head to the lobby to issue a challenge.
             </p>
           </div>
@@ -88,8 +88,8 @@ export default function PlayersPage() {
           </Link>
         </div>
 
-        <form onSubmit={handleSearch} className="mt-6 flex max-w-md items-center gap-2">
-          <div className="relative flex-1">
+        <form onSubmit={handleSearch} className="mt-6 flex w-full max-w-md flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
             <Search
               size={16}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#73736b]"
@@ -101,13 +101,13 @@ export default function PlayersPage() {
                 setQuery(e.target.value);
                 if (!e.target.value.trim()) setSearchResults(null);
               }}
-              placeholder="Search by username, name, or country"
+              placeholder="Search username, name, or country"
               className="w-full rounded-lg border border-[#d6d6cd] bg-white py-2.5 pl-9 pr-3 text-sm text-[#151515] placeholder:text-[#86867e] focus:border-[#244634] focus:outline-none"
             />
           </div>
           <button
             type="submit"
-            className="rounded-lg border border-[#d6d6cd] bg-white px-4 py-2.5 text-sm font-semibold text-[#151515] hover:bg-[#fafaf7]"
+            className="shrink-0 rounded-lg border border-[#d6d6cd] bg-white px-4 py-2.5 text-sm font-semibold text-[#151515] hover:bg-[#fafaf7]"
           >
             Search
           </button>

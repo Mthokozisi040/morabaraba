@@ -232,14 +232,14 @@ export default function PuzzlesPage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
         {/* Header */}
-        <div className="flex flex-col justify-between gap-6 border-b border-[#e2e2da] pb-8 md:flex-row md:items-end">
-          <div>
+        <div className="flex flex-col justify-between gap-5 border-b border-[#e2e2da] pb-6 sm:gap-6 sm:pb-8 md:flex-row md:items-end">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
               Tactical training
             </p>
-            <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+            <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-4xl">
               Morabaraba puzzles
             </h1>
             <p className="mt-2 max-w-2xl text-base text-[#5f5f59]">
@@ -263,9 +263,9 @@ export default function PuzzlesPage() {
           </div>
         </div>
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
+        <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
           {/* Board arena */}
-          <div>
+          <div className="min-w-0">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
               <div>
                 <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#151515]">
@@ -356,7 +356,7 @@ export default function PuzzlesPage() {
           </div>
 
           {/* Puzzle selector rail */}
-          <aside className="rounded-xl border border-[#e2e2da] bg-white p-5">
+          <aside className="min-w-0 rounded-xl border border-[#e2e2da] bg-white p-4 sm:p-5">
             <div className="flex items-center gap-2 border-b border-[#e2e2da] pb-4">
               <Target size={18} className="text-[#244634]" />
               <h2 className="font-[family-name:var(--font-plus-jakarta)] text-base font-bold text-[#151515]">

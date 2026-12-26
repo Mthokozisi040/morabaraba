@@ -75,7 +75,7 @@ app.use(
         !origin ||
         allowedOrigins.includes(origin) ||
         /^https?:\/\/localhost(:\d+)?$/.test(origin) ||
-        /^https:\/\/[a-z0-9-]+\.run\.app$/.test(origin)
+        /^https:\/\/[a-z0-9.-]+\.run\.app$/.test(origin)
       ) {
         return callback(null, true);
       }

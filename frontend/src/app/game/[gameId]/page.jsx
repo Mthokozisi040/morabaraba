@@ -272,18 +272,18 @@ export default function OnlineGamePage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-5 py-8 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[#e2e2da] pb-4">
-          <div className="flex items-center gap-4">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8 lg:px-8">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e2da] pb-4 sm:mb-6 sm:gap-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
             <Link
               href="/lobby"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5f5f59] hover:text-[#151515]"
+              className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-[#5f5f59] hover:text-[#151515]"
             >
               <ArrowLeft size={16} />
               Lobby
             </Link>
-            <div>
-              <h1 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold">
+            <div className="min-w-0">
+              <h1 className="truncate font-[family-name:var(--font-plus-jakarta)] text-lg font-bold sm:text-xl">
                 Online Match {gameId}
               </h1>
               <p className="text-xs text-[#5f5f59]">
@@ -323,23 +323,25 @@ export default function OnlineGamePage() {
           </div>
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-          <MorabarabaBoard
-            board={displayGame.board}
-            currentPlayer={displayGame.currentPlayer}
-            selectedPos={scrubberStep === null ? selectedPos : null}
-            legalTargets={scrubberStep === null ? legalTargets : []}
-            captureTargets={scrubberStep === null ? captureTargets : []}
-            protectedPositions={scrubberStep === null ? protectedPositions : []}
-            highlightedMill={displayGame.lastFormedMill}
-            lastMove={displayGame.lastMove}
-            interactive={isMyTurn}
-            showCoords
-            flipped={flipped}
-            onNodeClick={handleNodeClick}
-          />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-8">
+          <div className="min-w-0">
+            <MorabarabaBoard
+              board={displayGame.board}
+              currentPlayer={displayGame.currentPlayer}
+              selectedPos={scrubberStep === null ? selectedPos : null}
+              legalTargets={scrubberStep === null ? legalTargets : []}
+              captureTargets={scrubberStep === null ? captureTargets : []}
+              protectedPositions={scrubberStep === null ? protectedPositions : []}
+              highlightedMill={displayGame.lastFormedMill}
+              lastMove={displayGame.lastMove}
+              interactive={isMyTurn}
+              showCoords
+              flipped={flipped}
+              onNodeClick={handleNodeClick}
+            />
+          </div>
 
-          <aside className="space-y-4">
+          <aside className="min-w-0 space-y-4">
             <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
               <p className="text-xs font-semibold text-[#9e761e]">
                 {game.status === GAME_STATUS.ACTIVE

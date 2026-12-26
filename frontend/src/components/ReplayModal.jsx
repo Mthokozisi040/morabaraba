@@ -32,12 +32,12 @@ export default function ReplayModal({ game, onClose }) {
   const current = snapshots[Math.min(step, snapshots.length - 1)];
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
-      <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-[#f5f5f0] p-6 shadow-2xl sm:p-8">
-        <div className="mb-6 flex items-center justify-between gap-4 border-b border-[#e2e2da] pb-4">
-          <div>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-2.5 sm:p-4">
+      <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-[#f5f5f0] p-4 shadow-2xl sm:p-6 lg:p-8">
+        <div className="mb-4 flex items-start justify-between gap-3 border-b border-[#e2e2da] pb-3 sm:mb-6 sm:items-center sm:gap-4 sm:pb-4">
+          <div className="min-w-0">
             <p className="text-xs font-semibold text-[#9e761e]">Match replay</p>
-            <h2 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#151515]">
+            <h2 className="truncate font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#151515] sm:text-xl">
               {game?.difficulty
                 ? `Guest vs Computer (${game.difficulty})`
                 : `Game ${game?.publicId || ""}`}
@@ -53,8 +53,8 @@ export default function ReplayModal({ game, onClose }) {
           </button>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_260px]">
-          <div>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_260px] lg:gap-6">
+          <div className="min-w-0">
             <MorabarabaBoard
               board={current?.board || {}}
               currentPlayer={current?.currentPlayer || "white"}
@@ -64,7 +64,7 @@ export default function ReplayModal({ game, onClose }) {
               showCoords
               compact={false}
             />
-            <div className="mt-4 flex items-center justify-center gap-2">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setStep(0)}
@@ -83,7 +83,7 @@ export default function ReplayModal({ game, onClose }) {
               >
                 <ChevronLeft size={18} />
               </button>
-              <span className="px-4 font-[family-name:var(--font-jetbrains-mono)] text-xs font-medium tabular-nums text-[#5f5f59]">
+              <span className="px-2 font-[family-name:var(--font-jetbrains-mono)] text-xs font-medium tabular-nums text-[#5f5f59] sm:px-4">
                 Move {step} / {snapshots.length - 1}
               </span>
               <button
@@ -109,11 +109,11 @@ export default function ReplayModal({ game, onClose }) {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#e2e2da] bg-white p-4">
+          <div className="min-w-0 rounded-xl border border-[#e2e2da] bg-white p-4">
             <h3 className="mb-3 text-xs font-semibold text-[#5f5f59]">
               Move list
             </h3>
-            <div className="max-h-[420px] space-y-1 overflow-y-auto pr-1">
+            <div className="max-h-56 space-y-1 overflow-y-auto pr-1 lg:max-h-[420px]">
               {(game?.moveHistory || []).map((move, idx) => (
                 <button
                   key={`${idx}-${move.type}`}

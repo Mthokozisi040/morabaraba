@@ -48,7 +48,7 @@ export default function PublicPlayerProfilePage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
         <Link
           href="/players"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5f5f59] hover:text-[#151515]"
@@ -146,9 +146,9 @@ export default function PublicPlayerProfilePage() {
               </div>
             </section>
 
-            <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
+            <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
               {/* Recent matches */}
-              <section className="rounded-xl border border-[#e2e2da] bg-white p-6">
+              <section className="min-w-0 rounded-xl border border-[#e2e2da] bg-white p-5 sm:p-6">
                 <h2 className="border-b border-[#eeeee7] pb-4 font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#151515]">
                   Recent matches
                 </h2>
@@ -203,7 +203,7 @@ export default function PublicPlayerProfilePage() {
               </section>
 
               {/* Rating history */}
-              <section className="rounded-xl border border-[#e2e2da] bg-white p-6">
+              <section className="min-w-0 rounded-xl border border-[#e2e2da] bg-white p-5 sm:p-6">
                 <div className="flex items-center gap-2 border-b border-[#eeeee7] pb-4">
                   <TrendingUp size={17} className="text-[#244634]" />
                   <h2 className="font-[family-name:var(--font-plus-jakarta)] text-lg font-bold text-[#151515]">

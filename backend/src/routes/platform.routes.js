@@ -180,7 +180,19 @@ router.get("/leaderboards", async (req, res, next) => {
     }
 
     return successResponse(res, {
-      players: rows.map((p, idx) => ({ ...p, rank: idx + 1 })),
+      players: rows.map((p, idx) => ({
+        id: p.id,
+        username: p.username,
+        display_name: p.display_name || p.username,
+        country: p.country || null,
+        avatar_url: p.avatar_url || null,
+        rating: Number(p.rating ?? 1200),
+        games_played: Number(p.games_played ?? 0),
+        wins: Number(p.wins ?? 0),
+        losses: Number(p.losses ?? 0),
+        draws: Number(p.draws ?? 0),
+        rank: idx + 1,
+      })),
     });
   } catch (error) {
     next(error);

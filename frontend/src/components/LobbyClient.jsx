@@ -316,18 +316,18 @@ export default function LobbyClient() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-5 py-8 lg:px-8 lg:py-10">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8 lg:px-8 lg:py-10">
         {error && (
-          <div className="mb-6 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            <span>{error}</span>
-            <button type="button" onClick={() => setError("")} aria-label="Dismiss error">
+          <div className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <span className="min-w-0">{error}</span>
+            <button type="button" onClick={() => setError("")} aria-label="Dismiss error" className="shrink-0">
               <X size={16} />
             </button>
           </div>
         )}
 
         {/* Welcome header */}
-        <section className="mb-8 rounded-2xl bg-[#244634] p-7 text-white lg:p-9">
+        <section className="mb-6 rounded-2xl bg-[#244634] p-5 text-white sm:mb-8 sm:p-7 lg:p-9">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div>
               <p className="text-xs font-medium text-[#e9c878]">
@@ -345,7 +345,7 @@ export default function LobbyClient() {
             <div className="flex flex-wrap items-center gap-4">
               <div>
                 <p className="text-xs text-white/60">Rating</p>
-                <p className="font-[family-name:var(--font-jetbrains-mono)] text-2xl font-bold tabular-nums">
+                <p className="font-[family-name:var(--font-jetbrains-mono)] text-xl font-bold tabular-nums sm:text-2xl">
                   {rating}
                 </p>
               </div>

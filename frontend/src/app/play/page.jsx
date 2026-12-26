@@ -430,9 +430,9 @@ export default function PlayPage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-5 py-8 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[#e2e2da] pb-5">
-          <div>
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8 lg:px-8">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-[#e2e2da] pb-4 sm:mb-6 sm:pb-5">
+          <div className="min-w-0">
             <p className="text-xs font-semibold text-[#9e761e]">
               No account required
             </p>
@@ -474,11 +474,11 @@ export default function PlayPage() {
           </div>
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
           {/* Left: Board Arena */}
-          <div>
+          <div className="min-w-0">
             {/* Compact opponent status bar */}
-            <div className="mb-3 flex items-center justify-between px-1 text-sm">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-sm sm:mb-3">
               <div className="flex items-center gap-2.5">
                 <span
                   className={`h-4 w-4 rounded-full border ${
@@ -533,7 +533,7 @@ export default function PlayPage() {
             />
 
             {/* Compact player status bar */}
-            <div className="mt-3 flex items-center justify-between px-1 text-sm">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-sm sm:mt-3">
               <div className="flex items-center gap-2.5">
                 <span
                   className={`h-4 w-4 rounded-full border ${
@@ -649,7 +649,7 @@ export default function PlayPage() {
           </div>
 
           {/* Right: Control & Stats Rail */}
-          <aside className="space-y-5">
+          <aside className="min-w-0 space-y-5">
             {/* Turn / Status Panel */}
             <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
               <div className="flex items-center justify-between gap-3">
@@ -720,7 +720,7 @@ export default function PlayPage() {
                 <h3 className="mb-3 text-xs font-semibold text-[#5f5f59]">
                   AI difficulty
                 </h3>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   {DIFFICULTY_LIST.map((lvl) => {
                     const cfg = DIFFICULTY_CONFIG[lvl];
                     const active = difficulty === lvl;

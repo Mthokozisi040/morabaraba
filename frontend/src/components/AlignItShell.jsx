@@ -22,11 +22,11 @@ export default function AlignItShell({ children }) {
   return (
     <div className="flex min-h-screen flex-col bg-[#f5f5f0] text-[#151515]">
       <header className="sticky top-0 z-50 border-b border-[#e2e2da] bg-[#f5f5f0]/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-5 lg:px-8">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:gap-6 sm:px-5 lg:gap-8 lg:px-8">
           {/* Zone 1: Single-element brand wordmark */}
           <Link
             href="/"
-            className="whitespace-nowrap shrink-0 font-[family-name:var(--font-plus-jakarta)] text-xl font-bold tracking-tight text-[#151515]"
+            className="whitespace-nowrap shrink-0 font-[family-name:var(--font-plus-jakarta)] text-lg font-bold tracking-tight text-[#151515] sm:text-xl"
           >
             Align It
           </Link>
@@ -57,9 +57,9 @@ export default function AlignItShell({ children }) {
           </nav>
 
           {/* Zone 3: Single primary action */}
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {isLoaded && isSignedIn ? (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 sm:gap-3">
                 <Link
                   href="/profile"
                   className="hidden whitespace-nowrap shrink-0 text-sm font-medium text-[#5f5f59] hover:text-[#151515] sm:inline"
@@ -72,7 +72,7 @@ export default function AlignItShell({ children }) {
               <SignInButton mode="modal">
                 <button
                   type="button"
-                  className="whitespace-nowrap shrink-0 rounded-lg bg-[#244634] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1c3829]"
+                  className="whitespace-nowrap shrink-0 rounded-lg bg-[#244634] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1c3829] sm:px-4 sm:py-2 sm:text-sm"
                 >
                   Sign in
                 </button>
@@ -83,7 +83,8 @@ export default function AlignItShell({ children }) {
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="Toggle navigation menu"
-              className="rounded-lg p-2 text-[#151515] hover:bg-[#e9e9e2] md:hidden"
+              aria-expanded={menuOpen}
+              className="rounded-lg p-1.5 text-[#151515] hover:bg-[#e9e9e2] sm:p-2 md:hidden"
             >
               {menuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
@@ -121,18 +122,18 @@ export default function AlignItShell({ children }) {
         )}
       </header>
 
-      <main className="flex-1">{children}</main>
+      <main className="w-full min-w-0 flex-1 overflow-x-clip">{children}</main>
 
-      <footer className="mt-16 border-t border-[#e2e2da] bg-[#fafaf7]">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-5 py-8 text-sm text-[#5f5f59] sm:flex-row sm:items-center lg:px-8">
-          <div>
+      <footer className="mt-12 border-t border-[#e2e2da] bg-[#fafaf7] sm:mt-16">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 py-7 text-sm text-[#5f5f59] sm:flex-row sm:items-center sm:px-5 sm:py-8 lg:px-8">
+          <div className="min-w-0">
             <span className="font-[family-name:var(--font-plus-jakarta)] font-bold text-[#151515]">
               Align It
             </span>
             <span className="mx-2 text-[#b8b8ae]" aria-hidden="true">·</span>
             <span>Morabaraba. Connect. Strategize. Conquer.</span>
           </div>
-          <div className="flex flex-wrap items-center gap-5 text-xs font-medium">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium sm:gap-5">
             <Link href="/play" className="hover:text-[#151515]">Play Computer</Link>
             <Link href="/lobby" className="hover:text-[#151515]">Online Lobby</Link>
             <Link href="/players" className="hover:text-[#151515]">Players</Link>

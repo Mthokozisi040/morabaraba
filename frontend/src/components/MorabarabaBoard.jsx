@@ -69,18 +69,18 @@ export default function MorabarabaBoard({
 
   return (
     <div
-      className={`relative mx-auto w-full select-none ${
-        compact ? "max-w-[380px]" : "max-w-[600px]"
+      className={`relative mx-auto w-full min-w-0 select-none ${
+        compact ? "max-w-[380px]" : "max-w-[min(600px,100%)]"
       }`}
     >
-      <div className="relative overflow-hidden rounded-2xl bg-[#214231] p-2 shadow-[0_18px_45px_rgba(21,21,21,0.16)] sm:p-3">
+      <div className="relative overflow-hidden rounded-xl bg-[#214231] p-1.5 shadow-[0_18px_45px_rgba(21,21,21,0.16)] sm:rounded-2xl sm:p-3">
         {/* Subtle inset hairline framing */}
-        <div className="rounded-xl border border-[#c9a24b]/30 bg-[#1d3b2b]">
+        <div className="rounded-lg border border-[#c9a24b]/30 bg-[#1d3b2b] sm:rounded-xl">
           <svg
             viewBox="0 0 700 700"
             role="group"
             aria-label="Morabaraba 24-position game board"
-            className="block h-auto w-full"
+            className="block h-auto w-full max-w-full"
           >
             <defs>
               <radialGradient id="ivoryPiece" cx="38%" cy="32%" r="68%">

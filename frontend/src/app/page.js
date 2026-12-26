@@ -8,16 +8,16 @@ export default function HomePage() {
   return (
     <AlignItShell>
       {/* Hero 2-column split */}
-      <section className="mx-auto max-w-7xl px-5 pb-12 pt-10 lg:px-8 lg:pb-16 lg:pt-14">
-        <div className="grid items-stretch gap-8 lg:grid-cols-[1.05fr_1fr] lg:gap-12">
-          <div className="flex flex-col justify-center">
-            <p className="mb-3 text-sm font-semibold text-[#9e761e]">
+      <section className="mx-auto max-w-7xl px-4 pb-10 pt-7 sm:px-5 sm:pb-12 sm:pt-10 lg:px-8 lg:pb-16 lg:pt-14">
+        <div className="grid items-stretch gap-7 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-12">
+          <div className="flex min-w-0 flex-col justify-center">
+            <p className="mb-3 text-xs font-semibold text-[#9e761e] sm:text-sm">
               Morabaraba. Connect. Strategize. Conquer.
             </p>
-            <h1 className="max-w-xl font-[family-name:var(--font-plus-jakarta)] text-4xl font-bold leading-[1.1] tracking-tight text-[#151515] sm:text-5xl lg:text-[3.5rem] [text-wrap:balance]">
+            <h1 className="max-w-xl font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold leading-[1.12] tracking-tight text-[#151515] sm:text-5xl lg:text-[3.5rem] [text-wrap:balance]">
               Play the classic African strategy board online.
             </h1>
-            <p className="mt-5 max-w-lg text-base leading-7 text-[#5f5f59]">
+            <p className="mt-4 max-w-lg text-sm leading-6 text-[#5f5f59] sm:mt-5 sm:text-base sm:leading-7">
               Challenge six levels of AI right away with no account required, or
               sign in to compete in real-time rated matches, puzzles, clubs, and
               tournaments.
@@ -101,9 +101,9 @@ export default function HomePage() {
       </section>
 
       {/* Secondary Heritage & Community Section */}
-      <section className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
-        <div className="grid items-center gap-8 rounded-2xl border border-[#e2e2da] bg-white p-6 lg:grid-cols-[380px_1fr] lg:gap-12 lg:p-10">
-          <div className="overflow-hidden rounded-xl bg-[#214231]">
+      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-5 sm:py-10 lg:px-8">
+        <div className="grid items-center gap-6 rounded-2xl border border-[#e2e2da] bg-white p-5 sm:gap-8 sm:p-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:gap-12 lg:p-10">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-[#214231]">
             <img
               src="/images/alignit_pieces_detail.jpg"
               alt="Top-down view of ivory alabaster and basalt obsidian Morabaraba stones on green felt"
@@ -111,7 +111,7 @@ export default function HomePage() {
               className="aspect-[4/3] h-full w-full object-cover"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold text-[#9e761e]">
               Traditional gameplay, modern platform
             </p>

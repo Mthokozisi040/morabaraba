@@ -114,16 +114,16 @@ export default function LeaderboardsPage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8 lg:py-12">
-        <div className="flex flex-col justify-between gap-6 border-b border-[#e2e2da] pb-8 md:flex-row md:items-end">
-          <div>
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
+        <div className="flex flex-col justify-between gap-5 border-b border-[#e2e2da] pb-6 sm:gap-6 sm:pb-8 md:flex-row md:items-end">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
               Community & competition
             </p>
-            <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+            <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-4xl">
               Rankings, clubs & events
             </h1>
-            <p className="mt-2 max-w-2xl text-base text-[#5f5f59]">
+            <p className="mt-2 max-w-2xl text-sm text-[#5f5f59] sm:text-base">
               Follow top Morabaraba competitors, register for upcoming tournaments, join regional clubs, and track unlocked milestones.
             </p>
           </div>
@@ -135,8 +135,8 @@ export default function LeaderboardsPage() {
           </Link>
         </div>
 
-        {/* Tab strip */}
-        <div className="mt-6 flex flex-wrap gap-2 border-b border-[#e2e2da] pb-3">
+        {/* Responsive tab strip: 2x2 grid on phones, inline row on tablet/desktop */}
+        <div className="mt-5 grid grid-cols-2 gap-2 border-b border-[#e2e2da] pb-3 sm:mt-6 sm:flex sm:flex-wrap">
           {TABS.map(({ id, label, icon: Icon }) => {
             const active = activeTab === id;
             return (
@@ -144,23 +144,30 @@ export default function LeaderboardsPage() {
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:justify-start sm:gap-2 sm:px-4 sm:text-sm ${
                   active
                     ? "bg-[#244634] text-white"
                     : "text-[#5f5f59] hover:bg-[#e9e9e2] hover:text-[#151515]"
                 }`}
               >
-                <Icon size={16} />
-                {label}
+                <Icon size={15} className="shrink-0" />
+                <span className="truncate">{label}</span>
               </button>
             );
           })}
         </div>
 
         {error && (
-          <p className="mt-5 rounded-lg border border-[#fca5a5] bg-[#fef2f2] px-4 py-3 text-sm text-[#991b1b]">
-            {error}
-          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#fca5a5] bg-[#fef2f2] px-4 py-3 text-sm text-[#991b1b]">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={loadAll}
+              className="rounded-md border border-[#fca5a5] bg-white px-3 py-1 text-xs font-semibold text-[#991b1b] hover:bg-[#fef2f2]"
+            >
+              Retry
+            </button>
+          </div>
         )}
         {notice && (
           <p className="mt-5 rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-3 text-sm text-[#166534]">
@@ -173,57 +180,105 @@ export default function LeaderboardsPage() {
         ) : (
           <div className="mt-6">
             {activeTab === "leaderboards" && (
-              <div className="overflow-x-auto rounded-xl border border-[#e2e2da] bg-white">
-                <table className="w-full min-w-[600px] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-[#e2e2da] bg-[#fafaf7] text-xs font-semibold text-[#5f5f59]">
-                      <th className="px-5 py-3.5">Rank</th>
-                      <th className="px-5 py-3.5">Player</th>
-                      <th className="px-5 py-3.5">Country</th>
-                      <th className="px-5 py-3.5 text-right">Rating</th>
-                      <th className="px-5 py-3.5 text-right">W / L / D</th>
-                      <th className="px-5 py-3.5 text-right">Games</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#eeeee7]">
-                    {players.map((p) => (
-                      <tr key={p.id || p.username} className="hover:bg-[#fafaf7]">
-                        <td className="px-5 py-4 font-[family-name:var(--font-jetbrains-mono)] font-semibold tabular-nums text-[#9e761e]">
-                          #{p.rank}
-                        </td>
-                        <td className="px-5 py-4">
-                          <Link
-                            href={`/players/${encodeURIComponent(p.username)}`}
-                            className="font-[family-name:var(--font-plus-jakarta)] font-semibold text-[#151515] hover:text-[#244634] hover:underline"
-                          >
-                            {p.display_name || p.username}
-                          </Link>
-                          <p className="text-xs text-[#5f5f59]">@{p.username}</p>
-                        </td>
-                        <td className="px-5 py-4 text-[#5f5f59]">
-                          {p.country || "—"}
-                        </td>
-                        <td className="px-5 py-4 text-right font-[family-name:var(--font-jetbrains-mono)] font-semibold tabular-nums text-[#151515]">
+              <>
+                {/* Mobile stacked leaderboard cards */}
+                <div className="space-y-3 md:hidden">
+                  {players.map((p) => (
+                    <Link
+                      key={p.id || p.username}
+                      href={`/players/${encodeURIComponent(p.username)}`}
+                      className="block rounded-xl border border-[#e2e2da] bg-white p-4 transition-colors hover:border-[#c9a24b]"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-baseline gap-2.5">
+                          <span className="shrink-0 font-[family-name:var(--font-jetbrains-mono)] text-sm font-semibold tabular-nums text-[#9e761e]">
+                            #{p.rank}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-[family-name:var(--font-plus-jakarta)] text-base font-bold text-[#151515]">
+                              {p.display_name || p.username}
+                            </p>
+                            <p className="truncate text-xs text-[#5f5f59]">
+                              @{p.username}
+                              {p.country ? (
+                                <>
+                                  <span className="mx-1.5 text-[#b8b8ae]" aria-hidden="true">·</span>
+                                  {p.country}
+                                </>
+                              ) : null}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-[family-name:var(--font-jetbrains-mono)] text-base font-bold tabular-nums text-[#244634]">
                           {p.rating ?? 1200}
-                        </td>
-                        <td className="px-5 py-4 text-right font-[family-name:var(--font-jetbrains-mono)] text-xs tabular-nums text-[#5f5f59]">
-                          {p.wins ?? 0} / {p.losses ?? 0} / {p.draws ?? 0}
-                        </td>
-                        <td className="px-5 py-4 text-right font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[#5f5f59]">
-                          {p.games_played ?? 0}
-                        </td>
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between border-t border-[#eeeee7] pt-2.5 font-[family-name:var(--font-jetbrains-mono)] text-xs tabular-nums text-[#5f5f59]">
+                        <span>W / L / D: {p.wins ?? 0} / {p.losses ?? 0} / {p.draws ?? 0}</span>
+                        <span>{p.games_played ?? 0} games</span>
+                      </div>
+                    </Link>
+                  ))}
+                  {players.length === 0 && (
+                    <p className="rounded-xl border border-[#e2e2da] bg-white p-6 text-center text-sm text-[#5f5f59]">
+                      No ranked players yet.
+                    </p>
+                  )}
+                </div>
+
+                {/* Desktop/tablet table */}
+                <div className="hidden overflow-x-auto rounded-xl border border-[#e2e2da] bg-white md:block">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[#e2e2da] bg-[#fafaf7] text-xs font-semibold text-[#5f5f59]">
+                        <th className="px-5 py-3.5">Rank</th>
+                        <th className="px-5 py-3.5">Player</th>
+                        <th className="px-5 py-3.5">Country</th>
+                        <th className="px-5 py-3.5 text-right">Rating</th>
+                        <th className="px-5 py-3.5 text-right">W / L / D</th>
+                        <th className="px-5 py-3.5 text-right">Games</th>
                       </tr>
-                    ))}
-                    {players.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="px-5 py-8 text-center text-[#5f5f59]">
-                          No ranked players yet.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#eeeee7]">
+                      {players.map((p) => (
+                        <tr key={p.id || p.username} className="hover:bg-[#fafaf7]">
+                          <td className="px-5 py-4 font-[family-name:var(--font-jetbrains-mono)] font-semibold tabular-nums text-[#9e761e]">
+                            #{p.rank}
+                          </td>
+                          <td className="px-5 py-4">
+                            <Link
+                              href={`/players/${encodeURIComponent(p.username)}`}
+                              className="font-[family-name:var(--font-plus-jakarta)] font-semibold text-[#151515] hover:text-[#244634] hover:underline"
+                            >
+                              {p.display_name || p.username}
+                            </Link>
+                            <p className="text-xs text-[#5f5f59]">@{p.username}</p>
+                          </td>
+                          <td className="px-5 py-4 text-[#5f5f59]">
+                            {p.country || "—"}
+                          </td>
+                          <td className="px-5 py-4 text-right font-[family-name:var(--font-jetbrains-mono)] font-semibold tabular-nums text-[#151515]">
+                            {p.rating ?? 1200}
+                          </td>
+                          <td className="px-5 py-4 text-right font-[family-name:var(--font-jetbrains-mono)] text-xs tabular-nums text-[#5f5f59]">
+                            {p.wins ?? 0} / {p.losses ?? 0} / {p.draws ?? 0}
+                          </td>
+                          <td className="px-5 py-4 text-right font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[#5f5f59]">
+                            {p.games_played ?? 0}
+                          </td>
+                        </tr>
+                      ))}
+                      {players.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="px-5 py-8 text-center text-[#5f5f59]">
+                            No ranked players yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
 
             {activeTab === "tournaments" && (
