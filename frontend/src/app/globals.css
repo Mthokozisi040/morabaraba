@@ -217,6 +217,118 @@ button {
   animation: shimmerSlide 1.4s ease-in-out infinite;
 }
 
+/* Engaging gameplay & celebration animations */
+@keyframes lastMovePing {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.72);
+  }
+  70% {
+    opacity: 0.25;
+    transform: scale(1.42);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes modalPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes trophyBounce {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(0, -6px, 0) rotate(-6deg);
+  }
+  55% {
+    transform: translate3d(0, -2px, 0) rotate(5deg);
+  }
+}
+
+@keyframes confettiFall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, -16px, 0) rotate(0deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift-x, 24px), 340px, 0) rotate(var(--spin, 540deg));
+  }
+}
+
+@keyframes bannerPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes captureBurst {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.55);
+  }
+  55% {
+    opacity: 0.8;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+}
+
+.animate-last-move-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lastMovePing 1.35s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-capture-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: captureBurst 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-pop {
+  animation: modalPop 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-trophy-bounce {
+  animation: trophyBounce 1.4s ease-in-out 2;
+}
+
+.animate-confetti {
+  animation: confettiFall var(--dur, 2.2s) cubic-bezier(0.22, 0.61, 0.36, 1) var(--delay, 0s) forwards;
+}
+
+.animate-banner-pop {
+  animation: bannerPop 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Shield } from "lucide-react";
 import { POSITION_COORDS } from "morabaraba-game-engine";
 
-// SVG geometry mapped on a crisp 700x700 coordinate grid (padding 70, step 93.33)
-const PAD = 70;
-const STEP = 560 / 6;
+// SVG geometry mapped on a crisp 700x700 coordinate grid (padding 58, step 97.33 for spacious intersections)
+const PAD = 58;
+const STEP = 584 / 6;
 
 const NODE_XY = Array.from({ length: 24 }, (_, id) => {
   const { row, col } = POSITION_COORDS[id];
@@ -46,8 +46,11 @@ export default function MorabarabaBoard({
   showCoords = true,
   flipped = false,
   compact = false,
+  fitViewport = false,
+  maxWidthClass = "",
   onNodeClick,
 }) {
+  const [hoveredPos, setHoveredPos] = useState(null);
   const legalSet = useMemo(() => new Set(legalTargets), [legalTargets]);
   const captureSet = useMemo(() => new Set(captureTargets), [captureTargets]);
   const protectedSet = useMemo(() => new Set(protectedPositions), [protectedPositions]);
@@ -70,10 +73,16 @@ export default function MorabarabaBoard({
   return (
     <div
       className={`relative mx-auto w-full min-w-0 select-none ${
-        compact ? "max-w-[380px]" : "max-w-[min(600px,100%)]"
+        maxWidthClass
+          ? maxWidthClass
+          : compact
+          ? "max-w-[380px]"
+          : fitViewport
+          ? "max-w-[min(580px,100%)] lg:max-w-[min(640px,100%,max(480px,calc(100dvh-96px)))]"
+          : "max-w-[min(600px,100%)]"
       }`}
     >
-      <div className="relative overflow-hidden rounded-xl bg-[#214231] p-1.5 shadow-[0_18px_45px_rgba(21,21,21,0.16)] sm:rounded-2xl sm:p-3">
+      <div className="relative overflow-hidden rounded-xl bg-[#214231] p-1.5 shadow-[0_14px_34px_rgba(21,21,21,0.16)] sm:rounded-2xl sm:p-2">
         {/* Subtle inset hairline framing */}
         <div className="rounded-lg border border-[#c9a24b]/30 bg-[#1d3b2b] sm:rounded-xl">
           <svg
@@ -96,14 +105,25 @@ export default function MorabarabaBoard({
               <filter id="pieceShadow" x="-30%" y="-30%" width="160%" height="160%">
                 <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#09150e" floodOpacity="0.5" />
               </filter>
+              <marker
+                id="lastMoveArrow"
+                viewBox="0 0 12 12"
+                refX="8"
+                refY="6"
+                markerWidth="6.5"
+                markerHeight="6.5"
+                orient="auto-start-reverse"
+              >
+                <path d="M 1 1 L 11 6 L 1 11 z" fill="#5eead4" />
+              </marker>
             </defs>
 
             {/* Subtle felt inner ring decoration */}
             <rect
-              x="28"
-              y="28"
-              width="644"
-              height="644"
+              x="22"
+              y="22"
+              width="656"
+              height="656"
               rx="14"
               fill="none"
               stroke="#c9a24b"
@@ -163,16 +183,17 @@ export default function MorabarabaBoard({
             {/* Coordinate labels */}
             {showCoords && !compact && (
               <g
-                fontSize="15"
+                fontSize="16"
+                fontWeight="600"
                 fontFamily="var(--font-jetbrains-mono), monospace"
                 fill="#c9a24b"
-                fillOpacity="0.58"
+                fillOpacity="0.68"
                 textAnchor="middle"
               >
                 {["a", "b", "c", "d", "e", "f", "g"].map((letter, idx) => {
                   const col = flipped ? 6 - idx : idx;
                   return (
-                    <text key={`col-${letter}`} x={PAD + col * STEP} y={672}>
+                    <text key={`col-${letter}`} x={PAD + col * STEP} y={678}>
                       {letter}
                     </text>
                   );
@@ -180,7 +201,7 @@ export default function MorabarabaBoard({
                 {["7", "6", "5", "4", "3", "2", "1"].map((num, idx) => {
                   const row = flipped ? 6 - idx : idx;
                   return (
-                    <text key={`row-${num}`} x={26} y={PAD + row * STEP + 5}>
+                    <text key={`row-${num}`} x={20} y={PAD + row * STEP + 5}>
                       {num}
                     </text>
                   );
@@ -188,18 +209,99 @@ export default function MorabarabaBoard({
               </g>
             )}
 
-            {/* Last move trail marker */}
-            {lastMove && lastMove.from !== undefined && lastMove.to !== undefined && (
-              <circle
-                cx={coordFor(lastMove.from).x}
-                cy={coordFor(lastMove.from).y}
-                r="10"
-                fill="none"
-                stroke="#e9c878"
-                strokeWidth="2.5"
-                strokeOpacity="0.65"
-              />
-            )}
+            {/* Last move trail: origin marker & directional arrow */}
+            {lastMove && lastMove.from !== undefined && lastMove.to !== undefined && (() => {
+              const fromPt = coordFor(lastMove.from);
+              const toPt = coordFor(lastMove.to);
+              const dx = toPt.x - fromPt.x;
+              const dy = toPt.y - fromPt.y;
+              const dist = Math.hypot(dx, dy) || 1;
+              const ux = dx / dist;
+              const uy = dy / dist;
+              const startX = fromPt.x + ux * 16;
+              const startY = fromPt.y + uy * 16;
+              const endX = toPt.x - ux * 34;
+              const endY = toPt.y - uy * 34;
+              return (
+                <g key={`trail-${lastMove.moveNumber ?? lastMove.to}`}>
+                  <line
+                    x1={startX}
+                    y1={startY}
+                    x2={endX}
+                    y2={endY}
+                    stroke="#11241a"
+                    strokeWidth="9"
+                    strokeLinecap="round"
+                    strokeOpacity="0.6"
+                  />
+                  <line
+                    x1={startX}
+                    y1={startY}
+                    x2={endX}
+                    y2={endY}
+                    stroke="#5eead4"
+                    strokeWidth="5"
+                    strokeDasharray={lastMove.flying ? "10 7" : undefined}
+                    strokeLinecap="round"
+                    markerEnd="url(#lastMoveArrow)"
+                  />
+                  <circle
+                    cx={fromPt.x}
+                    cy={fromPt.y}
+                    r="16"
+                    fill="#5eead4"
+                    fillOpacity="0.16"
+                    stroke="#5eead4"
+                    strokeWidth="2.8"
+                    strokeDasharray="5 4"
+                  />
+                  <circle cx={fromPt.x} cy={fromPt.y} r="4.5" fill="#5eead4" />
+                </g>
+              );
+            })()}
+
+            {/* Last capture burst marker on the removed piece intersection */}
+            {lastMove &&
+              lastMove.type === "CAPTURE" &&
+              lastMove.position !== undefined &&
+              (() => {
+                const capPt = coordFor(lastMove.position);
+                const capLabel = POSITION_COORDS[lastMove.position]?.label || "";
+                const tagY = capPt.y < 110 ? 36 : -36;
+                return (
+                  <g
+                    key={`capture-${lastMove.moveNumber ?? lastMove.position}`}
+                    transform={`translate(${capPt.x}, ${capPt.y})`}
+                    className="animate-capture-burst pointer-events-none"
+                  >
+                    <circle
+                      r="22"
+                      fill="#dc2626"
+                      fillOpacity="0.24"
+                      stroke="#f87171"
+                      strokeWidth="3.5"
+                      strokeDasharray="6 4"
+                    />
+                    <line x1="-10" y1="-10" x2="10" y2="10" stroke="#fecaca" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="10" y1="-10" x2="-10" y2="10" stroke="#fecaca" strokeWidth="4" strokeLinecap="round" />
+                    {capLabel && !compact && (
+                      <g transform={`translate(0, ${tagY})`}>
+                        <rect x="-24" y="-11" width="48" height="20" rx="6" fill="#7f1d1d" stroke="#fca5a5" strokeWidth="1.2" />
+                        <text
+                          y="3"
+                          fontSize="11.5"
+                          fontWeight="700"
+                          fontFamily="var(--font-jetbrains-mono), monospace"
+                          fill="#fef2f2"
+                          textAnchor="middle"
+                        >
+                          ×{capLabel}
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })()}
 
             {/* All 24 intersections & pieces */}
             {NODE_XY.map(({ id, label }) => {
@@ -217,6 +319,13 @@ export default function MorabarabaBoard({
                 hintMove &&
                 (hintMove.position === id || hintMove.to === id || hintMove.from === id);
 
+              const isHovered = interactive && hoveredPos === id;
+              const isActionableHover =
+                isHovered &&
+                (isLegal ||
+                  isCapture ||
+                  (occupant === currentPlayer && !captureSet.size));
+
               const ariaText = occupant
                 ? `${label}: ${occupant} piece${isCapture ? " (capturable)" : ""}${isProtected ? " (protected mill)" : ""}`
                 : `${label}: empty${isLegal ? " (legal move)" : ""}`;
@@ -228,6 +337,8 @@ export default function MorabarabaBoard({
                   role={interactive ? "button" : undefined}
                   tabIndex={interactive ? 0 : undefined}
                   aria-label={ariaText}
+                  onPointerEnter={() => interactive && setHoveredPos(id)}
+                  onPointerLeave={() => interactive && setHoveredPos((curr) => (curr === id ? null : curr))}
                   onClick={() => handleActivate(id)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -239,29 +350,51 @@ export default function MorabarabaBoard({
                     interactive ? "cursor-pointer outline-none focus-visible:opacity-100" : ""
                   }
                 >
-                  {/* Generous accessible hit target */}
-                  <circle r="38" fill="transparent" />
+                  {/* Generous non-overlapping accessible hit target (92px diameter vs 97.3px spacing) */}
+                  <circle r="46" fill="transparent" />
+
+                  {/* Hover ring feedback so player confirms exact intersection before clicking */}
+                  {isActionableHover && !occupant && (
+                    <circle
+                      r="25"
+                      fill="#f0c35e"
+                      fillOpacity="0.22"
+                      stroke="#f5cf73"
+                      strokeWidth="3"
+                      className="pointer-events-none"
+                    />
+                  )}
+                  {isActionableHover && occupant && (
+                    <circle
+                      r="34"
+                      fill="none"
+                      stroke={isCapture ? "#fca5a5" : "#f5cf73"}
+                      strokeWidth="3"
+                      strokeOpacity="0.88"
+                      className="pointer-events-none"
+                    />
+                  )}
 
                   {/* Base brass intersection rivet */}
                   <circle
-                    r={occupant ? 7 : 6.5}
+                    r={occupant ? 7.5 : 7}
                     fill="#c9a24b"
-                    fillOpacity="0.88"
+                    fillOpacity="0.9"
                     stroke="#183124"
                     strokeWidth="2"
                   />
 
                   {/* Legal empty target marker */}
                   {!occupant && isLegal && (
-                    <g>
+                    <g className="pointer-events-none">
                       <circle
-                        r="18"
-                        fill={isHintTarget ? "#f0c35e" : "#c9a24b"}
-                        fillOpacity={isHintTarget ? 0.35 : 0.22}
-                        stroke={isHintTarget ? "#f0c35e" : "#e8d29c"}
-                        strokeWidth={isHintTarget ? 3.5 : 2.5}
+                        r={isHovered ? "21" : "19"}
+                        fill={isHintTarget || isHovered ? "#f0c35e" : "#c9a24b"}
+                        fillOpacity={isHintTarget || isHovered ? 0.38 : 0.24}
+                        stroke={isHintTarget || isHovered ? "#f5cf73" : "#e8d29c"}
+                        strokeWidth={isHintTarget || isHovered ? 3.5 : 2.5}
                       />
-                      <circle r="6" fill="#fff6de" fillOpacity="0.9" />
+                      <circle r="6.5" fill="#fff6de" fillOpacity="0.94" />
                     </g>
                   )}
 
@@ -286,10 +419,36 @@ export default function MorabarabaBoard({
                         transition: "transform 160ms cubic-bezier(0.16, 1, 0.3, 1)",
                       }}
                     >
+                      {/* Animated beacon ring for last placed/moved piece */}
+                      {isLastTarget && (
+                        <g key={`ping-${lastMove?.moveNumber ?? id}`} className="pointer-events-none">
+                          <circle
+                            r="29"
+                            fill="none"
+                            stroke="#5eead4"
+                            strokeWidth="3.5"
+                            className="animate-last-move-ping"
+                          />
+                          <circle
+                            r="28.5"
+                            fill="none"
+                            stroke="#0f2920"
+                            strokeWidth="5.5"
+                            strokeOpacity="0.7"
+                          />
+                          <circle
+                            r="28.5"
+                            fill="none"
+                            stroke="#5eead4"
+                            strokeWidth="3"
+                          />
+                        </g>
+                      )}
+
                       {/* Selected or mill halo */}
                       {(isSelected || isInMill || isHintTarget) && (
                         <circle
-                          r="30"
+                          r={isLastTarget ? "34" : "30"}
                           fill="none"
                           stroke={isSelected ? "#f5cf73" : "#e2b24d"}
                           strokeWidth={isSelected ? "4.5" : "3"}
@@ -313,7 +472,7 @@ export default function MorabarabaBoard({
 
                       {/* Carved piece body */}
                       <circle
-                        r="24"
+                        r="25.5"
                         fill={
                           occupant === "white"
                             ? "url(#ivoryPiece)"
@@ -336,11 +495,13 @@ export default function MorabarabaBoard({
                         strokeWidth="1.5"
                       />
 
-                      {/* Last move subtle center dot */}
+                      {/* Last move crisp center marker */}
                       {isLastTarget && !isProtected && (
                         <circle
-                          r="4.5"
-                          fill={occupant === "white" ? "#2a523d" : "#f0c35e"}
+                          r="5.5"
+                          fill="#2dd4bf"
+                          stroke={occupant === "white" ? "#134e4a" : "#0f172a"}
+                          strokeWidth="1.8"
                         />
                       )}
 
@@ -358,6 +519,35 @@ export default function MorabarabaBoard({
                           />
                         </g>
                       )}
+                    </g>
+                  )}
+
+                  {/* Compact coordinate badge on the last placed/moved piece */}
+                  {occupant && isLastTarget && !compact && (
+                    <g
+                      transform={`translate(0, ${y < 110 ? 40 : -40})`}
+                      className="pointer-events-none"
+                    >
+                      <rect
+                        x="-21"
+                        y="-10"
+                        width="42"
+                        height="19"
+                        rx="6"
+                        fill="#102921"
+                        stroke="#5eead4"
+                        strokeWidth="1.3"
+                      />
+                      <text
+                        y="3.5"
+                        fontSize="11.5"
+                        fontWeight="700"
+                        fontFamily="var(--font-jetbrains-mono), monospace"
+                        fill="#99f6e4"
+                        textAnchor="middle"
+                      >
+                        {label}
+                      </text>
                     </g>
                   )}
 

@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import AlignItShell from "../../components/AlignItShell";
+import PromoStrip from "../../components/PromoStrip";
 import { useAuth, SignInButton } from "../../lib/auth";
 import {
   getLeaderboards,
@@ -702,6 +703,8 @@ export default function LeaderboardsPage() {
             )
           )}
         </div>
+
+        <PromoStrip variant="compact" maxItems={1} />
       </div>
     </AlignItShell>
   );

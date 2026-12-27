@@ -31,6 +31,8 @@ import {
 } from "morabaraba-game-engine";
 import AlignItShell from "../../components/AlignItShell";
 import GameClock from "../../components/GameClock";
+import GameResultModal from "../../components/GameResultModal";
+import LastMoveBanner from "../../components/LastMoveBanner";
 import MorabarabaBoard from "../../components/MorabarabaBoard";
 import ReplayModal, { formatMoveNotation } from "../../components/ReplayModal";
 import { playSound } from "../../lib/sound";
@@ -114,10 +116,13 @@ export default function PlayPage() {
     history: [],
   });
   const [replayGame, setReplayGame] = useState(null);
+  const [showResultModal, setShowResultModal] = useState(false);
   const [scrubberStep, setScrubberStep] = useState(null);
   const recordedGameRef = useRef(false);
+  const resultShownRef = useRef(false);
   const aiTimerRef = useRef(null);
   const lastTickRef = useRef(null);
+  const lastUrgentSecRef = useRef(null);
   const soundEnabledRef = useRef(true);
 
   useEffect(() => {
@@ -160,7 +165,10 @@ export default function PlayPage() {
           : nextColorChoice;
 
       recordedGameRef.current = false;
+      resultShownRef.current = false;
+      lastUrgentSecRef.current = null;
       lastTickRef.current = Date.now();
+      setShowResultModal(false);
       setClocks(makeFreshClocks(nextTimeControl));
       setPlayerColor(resolvedColor);
       setFlipped(nextMode === "ai" && resolvedColor === PLAYERS.BLACK);
@@ -168,6 +176,7 @@ export default function PlayPage() {
       setHintMove(null);
       setErrorMsg("");
       setScrubberStep(null);
+      playSound("start", soundEnabledRef.current);
       setGameState(
         createInitialState({
           gameId: `guest-${Date.now()}`,
@@ -200,6 +209,13 @@ export default function PlayPage() {
       setClocks((curr) => {
         if (activePlayer === PLAYERS.WHITE) {
           const nextWhiteMs = isTimed ? Math.max(0, curr.whiteMs - delta) : curr.whiteMs;
+          if (isTimed && nextWhiteMs > 0 && nextWhiteMs <= 10_000) {
+            const sec = Math.ceil(nextWhiteMs / 1000);
+            if (lastUrgentSecRef.current !== `w-${sec}`) {
+              lastUrgentSecRef.current = `w-${sec}`;
+              playSound("tick", soundEnabledRef.current);
+            }
+          }
           if (isTimed && nextWhiteMs === 0 && curr.whiteMs > 0) {
             timedOutPlayer = PLAYERS.WHITE;
           }
@@ -210,6 +226,13 @@ export default function PlayPage() {
           };
         }
         const nextBlackMs = isTimed ? Math.max(0, curr.blackMs - delta) : curr.blackMs;
+        if (isTimed && nextBlackMs > 0 && nextBlackMs <= 10_000) {
+          const sec = Math.ceil(nextBlackMs / 1000);
+          if (lastUrgentSecRef.current !== `b-${sec}`) {
+            lastUrgentSecRef.current = `b-${sec}`;
+            playSound("tick", soundEnabledRef.current);
+          }
+        }
         if (isTimed && nextBlackMs === 0 && curr.blackMs > 0) {
           timedOutPlayer = PLAYERS.BLACK;
         }
@@ -258,7 +281,9 @@ export default function PlayPage() {
       setErrorMsg("");
       setScrubberStep(null);
 
-      if (next.status === GAME_STATUS.FINISHED) {
+      if (next.status === GAME_STATUS.DRAW) {
+        playSound("draw", isSoundOn);
+      } else if (next.status === GAME_STATUS.FINISHED) {
         if (mode === "ai") {
           playSound(next.winner === playerColor ? "win" : "lose", isSoundOn);
         } else {
@@ -271,7 +296,7 @@ export default function PlayPage() {
       } else if (action.type === ACTIONS.PLACE) {
         playSound("place", isSoundOn);
       } else if (action.type === ACTIONS.MOVE) {
-        playSound("move", isSoundOn);
+        playSound(next.lastMove?.flying ? "fly" : "move", isSoundOn);
       }
 
       setGameState(next);
@@ -314,6 +339,18 @@ export default function PlayPage() {
     });
     setStats(updated);
   }, [gameState, mode, difficulty, playerColor]);
+
+  // Open the celebration / encouragement popup shortly after the match ends
+  useEffect(() => {
+    if (gameState.status === GAME_STATUS.ACTIVE) {
+      resultShownRef.current = false;
+      return;
+    }
+    if (resultShownRef.current) return;
+    resultShownRef.current = true;
+    const t = setTimeout(() => setShowResultModal(true), 420);
+    return () => clearTimeout(t);
+  }, [gameState.status]);
 
   // Trigger AI move automatically with natural delay
   useEffect(() => {
@@ -441,7 +478,9 @@ export default function PlayPage() {
 
       const occupant = gameState.board[pos];
       if (occupant === gameState.currentPlayer) {
-        setSelectedPos(pos === selectedPos ? null : pos);
+        const nextSelected = pos === selectedPos ? null : pos;
+        setSelectedPos(nextSelected);
+        if (nextSelected !== null) playSound("select", prefs.soundEnabled);
         return;
       }
 
@@ -492,6 +531,8 @@ export default function PlayPage() {
     });
     setGameState(reconstructed[reconstructed.length - 1]);
     lastTickRef.current = Date.now();
+    playSound("undo", prefs.soundEnabled);
+    setShowResultModal(false);
     setSelectedPos(null);
     setHintMove(null);
     setErrorMsg("");
@@ -554,78 +595,151 @@ export default function PlayPage() {
       ? "White player"
       : "Black player";
 
+  const topClockProps = {
+    label: topLabel,
+    subtitle: mode === "ai" ? String(diffCfg.rating) : "",
+    color: topColor,
+    remainingMs: topColor === PLAYERS.WHITE ? clocks.whiteMs : clocks.blackMs,
+    elapsedMs:
+      topColor === PLAYERS.WHITE ? clocks.whiteElapsedMs : clocks.blackElapsedMs,
+    untimed: isUntimed,
+    isActive: clockActive && gameState.currentPlayer === topColor,
+    isExpired:
+      !isUntimed &&
+      gameState.resultReason === "timeout" &&
+      gameState.winner !== topColor,
+    piecesRemaining: displayState.piecesRemaining[topColor],
+    piecesOnBoard: displayState.piecesOnBoard[topColor],
+    compact: true,
+  };
+
+  const bottomClockProps = {
+    label: bottomLabel,
+    color: bottomColor,
+    remainingMs:
+      bottomColor === PLAYERS.WHITE ? clocks.whiteMs : clocks.blackMs,
+    elapsedMs:
+      bottomColor === PLAYERS.WHITE
+        ? clocks.whiteElapsedMs
+        : clocks.blackElapsedMs,
+    untimed: isUntimed,
+    isActive: clockActive && gameState.currentPlayer === bottomColor,
+    isExpired:
+      !isUntimed &&
+      gameState.resultReason === "timeout" &&
+      gameState.winner !== bottomColor,
+    piecesRemaining: displayState.piecesRemaining[bottomColor],
+    piecesOnBoard: displayState.piecesOnBoard[bottomColor],
+    compact: true,
+  };
+
+  const moveBannerNode = (
+    <LastMoveBanner
+      lastMove={displayState.lastMove}
+      isReviewing={scrubberStep !== null}
+      playerNameFor={(color) => {
+        if (mode === "local") {
+          return color === PLAYERS.WHITE ? "White" : "Black";
+        }
+        return color === playerColor ? "You" : `AI (${diffCfg.label})`;
+      }}
+    />
+  );
+
+  const actionBarNode = (
+    <div className="flex flex-wrap items-center justify-between gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => startNewGame(mode, colorChoice, timeControlSec)}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#244634] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1b3628]"
+        >
+          <Play size={14} />
+          New game
+        </button>
+        <button
+          type="button"
+          onClick={handleUndo}
+          disabled={gameState.moveHistory.length === 0 || aiThinking}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e2e2da] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#151515] hover:bg-[#fafaf7] disabled:opacity-40"
+        >
+          <Undo2 size={14} />
+          Undo
+        </button>
+        <button
+          type="button"
+          onClick={handleHint}
+          disabled={!isHumanTurn}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e2e2da] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#151515] hover:bg-[#fafaf7] disabled:opacity-40"
+        >
+          <HelpCircle size={14} />
+          Hint
+        </button>
+        <button
+          type="button"
+          onClick={handleResign}
+          disabled={gameState.status !== GAME_STATUS.ACTIVE}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e2e2da] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#151515] hover:bg-[#fafaf7] disabled:opacity-40"
+        >
+          <Flag size={14} />
+          Resign
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setFlipped((f) => !f)}
+          aria-label="Flip board"
+          title="Flip board"
+          className="rounded-lg border border-[#e2e2da] bg-white p-2 text-[#5f5f59] hover:text-[#151515]"
+        >
+          <RefreshCw size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={() => updatePref({ showCoords: !prefs.showCoords })}
+          aria-label="Toggle coordinates"
+          title="Toggle coordinates"
+          className={`rounded-lg border p-2 ${
+            prefs.showCoords
+              ? "border-[#244634] bg-[#edf3ef] text-[#244634]"
+              : "border-[#e2e2da] bg-white text-[#5f5f59]"
+          }`}
+        >
+          <Grid3X3 size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            updatePref({ soundEnabled: !prefs.soundEnabled })
+          }
+          aria-label="Toggle sound"
+          title="Toggle sound"
+          className="rounded-lg border border-[#e2e2da] bg-white p-2 text-[#5f5f59] hover:text-[#151515]"
+        >
+          {prefs.soundEnabled ? (
+            <Volume2 size={14} />
+          ) : (
+            <VolumeX size={14} />
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <AlignItShell
       title={mode === "ai" ? "Play Computer" : "Local Two-Player"}
       subtitle="Arena"
+      hideFooter
     >
-      <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
-        <div className="animate-enter mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-[#e2e2da] pb-4">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#9e761e]">
-              No account required · {isUntimed ? "Untimed session" : `${timeControlSec / 60} min clock`}
-            </p>
-            <h1 className="mt-0.5 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-3xl">
-              {mode === "ai" ? "Play Computer" : "Local Two-Player"}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-1 rounded-xl border border-[#e2e2da] bg-[#efefe8] p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("ai");
-                startNewGame("ai", colorChoice, timeControlSec);
-              }}
-              className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                mode === "ai"
-                  ? "bg-white text-[#151515] shadow-sm"
-                  : "text-[#5f5f59] hover:text-[#151515]"
-              }`}
-            >
-              vs Computer
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("local");
-                startNewGame("local", "white", timeControlSec);
-              }}
-              className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                mode === "local"
-                  ? "bg-white text-[#151515] shadow-sm"
-                  : "text-[#5f5f59] hover:text-[#151515]"
-              }`}
-            >
-              2 Players
-            </button>
-          </div>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
-          {/* Left: Board Arena with prominent live clocks */}
-          <div className="animate-enter animate-enter-delay-1 mx-auto w-full max-w-[620px] min-w-0 space-y-3 lg:mx-0 lg:max-w-none">
-            <div className="mx-auto w-full max-w-[min(600px,100%)]">
-              <GameClock
-                label={topLabel}
-                subtitle={mode === "ai" ? String(diffCfg.rating) : ""}
-                color={topColor}
-                remainingMs={topColor === PLAYERS.WHITE ? clocks.whiteMs : clocks.blackMs}
-                elapsedMs={
-                  topColor === PLAYERS.WHITE
-                    ? clocks.whiteElapsedMs
-                    : clocks.blackElapsedMs
-                }
-                untimed={isUntimed}
-                isActive={clockActive && gameState.currentPlayer === topColor}
-                isExpired={
-                  !isUntimed &&
-                  gameState.resultReason === "timeout" &&
-                  gameState.winner !== topColor
-                }
-                piecesRemaining={displayState.piecesRemaining[topColor]}
-                piecesOnBoard={displayState.piecesOnBoard[topColor]}
-              />
+      <div className="mx-auto max-w-[1440px] px-3 py-3 sm:px-5 lg:px-6 lg:py-3">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-start lg:gap-6">
+          {/* Left: Full-height spacious Morabaraba Board (zero chrome stealing height on desktop) */}
+          <div className="animate-enter mx-auto flex w-full min-w-0 flex-col items-center justify-center gap-2.5 lg:min-h-[calc(100dvh-84px)]">
+            <div className="w-full max-w-[min(580px,100%)] lg:hidden">
+              <GameClock {...topClockProps} />
             </div>
 
             <MorabarabaBoard
@@ -643,119 +757,69 @@ export default function PlayPage() {
               interactive={isHumanTurn}
               showCoords={prefs.showCoords}
               flipped={flipped}
+              fitViewport
               onNodeClick={handleNodeClick}
             />
 
-            <div className="mx-auto w-full max-w-[min(600px,100%)]">
-              <GameClock
-                label={bottomLabel}
-                color={bottomColor}
-                remainingMs={
-                  bottomColor === PLAYERS.WHITE ? clocks.whiteMs : clocks.blackMs
-                }
-                elapsedMs={
-                  bottomColor === PLAYERS.WHITE
-                    ? clocks.whiteElapsedMs
-                    : clocks.blackElapsedMs
-                }
-                untimed={isUntimed}
-                isActive={clockActive && gameState.currentPlayer === bottomColor}
-                isExpired={
-                  !isUntimed &&
-                  gameState.resultReason === "timeout" &&
-                  gameState.winner !== bottomColor
-                }
-                piecesRemaining={displayState.piecesRemaining[bottomColor]}
-                piecesOnBoard={displayState.piecesOnBoard[bottomColor]}
-              />
+            <div className="w-full max-w-[min(580px,100%)] lg:hidden">
+              <GameClock {...bottomClockProps} />
             </div>
 
-            {/* Utility action strip */}
-            <div className="mx-auto flex w-full max-w-[min(600px,100%)] flex-wrap items-center justify-between gap-2 border-t border-[#e2e2da] pt-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => startNewGame(mode, colorChoice, timeControlSec)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#244634] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1b3628]"
-                >
-                  <Play size={14} />
-                  New game
-                </button>
-                <button
-                  type="button"
-                  onClick={handleUndo}
-                  disabled={gameState.moveHistory.length === 0 || aiThinking}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e2da] bg-white px-3 py-2 text-xs font-semibold text-[#151515] hover:bg-[#fafaf7] disabled:opacity-40"
-                >
-                  <Undo2 size={14} />
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  onClick={handleHint}
-                  disabled={!isHumanTurn}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e2da] bg-white px-3 py-2 text-xs font-semibold text-[#151515] hover:bg-[#fafaf7] disabled:opacity-40"
-                >
-                  <HelpCircle size={14} />
-                  Hint
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResign}
-                  disabled={gameState.status !== GAME_STATUS.ACTIVE}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e2da] bg-white px-3 py-2 text-xs font-semibold text-[#151515] hover:bg-[#fafaf7] disabled:opacity-40"
-                >
-                  <Flag size={14} />
-                  Resign
-                </button>
-              </div>
+            <div className="w-full max-w-[min(580px,100%)] lg:hidden">
+              {moveBannerNode}
+            </div>
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setFlipped((f) => !f)}
-                  aria-label="Flip board"
-                  title="Flip board"
-                  className="rounded-lg border border-[#e2e2da] bg-white p-2 text-[#5f5f59] hover:text-[#151515]"
-                >
-                  <RefreshCw size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updatePref({ showCoords: !prefs.showCoords })}
-                  aria-label="Toggle coordinates"
-                  title="Toggle coordinates"
-                  className={`rounded-lg border p-2 ${
-                    prefs.showCoords
-                      ? "border-[#244634] bg-[#edf3ef] text-[#244634]"
-                      : "border-[#e2e2da] bg-white text-[#5f5f59]"
-                  }`}
-                >
-                  <Grid3X3 size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updatePref({ soundEnabled: !prefs.soundEnabled })
-                  }
-                  aria-label="Toggle sound"
-                  title="Toggle sound"
-                  className="rounded-lg border border-[#e2e2da] bg-white p-2 text-[#5f5f59] hover:text-[#151515]"
-                >
-                  {prefs.soundEnabled ? (
-                    <Volume2 size={15} />
-                  ) : (
-                    <VolumeX size={15} />
-                  )}
-                </button>
-              </div>
+            <div className="w-full max-w-[min(580px,100%)] pt-0.5 lg:hidden">
+              {actionBarNode}
             </div>
           </div>
 
-          {/* Right: Dashboard Control & Stats Rail */}
-          <aside className="animate-enter animate-enter-delay-2 min-w-0 space-y-4">
+          {/* Right: Always-visible Clocks, Actions, Status & Independently Scrollable Controls */}
+          <aside className="animate-enter animate-enter-delay-1 min-w-0 space-y-3 lg:max-h-[calc(100dvh-80px)] lg:overflow-y-auto lg:pr-1">
+            {/* Compact Mode Switcher */}
+            <div className="flex items-center gap-1 rounded-xl border border-[#e2e2da] bg-[#efefe8] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("ai");
+                  startNewGame("ai", colorChoice, timeControlSec);
+                }}
+                className={`flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                  mode === "ai"
+                    ? "bg-white text-[#151515] shadow-sm"
+                    : "text-[#5f5f59] hover:text-[#151515]"
+                }`}
+              >
+                vs Computer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("local");
+                  startNewGame("local", "white", timeControlSec);
+                }}
+                className={`flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                  mode === "local"
+                    ? "bg-white text-[#151515] shadow-sm"
+                    : "text-[#5f5f59] hover:text-[#151515]"
+                }`}
+              >
+                2 Players
+              </button>
+            </div>
+
+            {/* Desktop Live Clocks, Last Move Banner & Primary Controls */}
+            <div className="hidden space-y-2 lg:block">
+              <GameClock {...topClockProps} />
+              <GameClock {...bottomClockProps} />
+              {moveBannerNode}
+              <div className="rounded-xl border border-[#e2e2da] bg-white p-2">
+                {actionBarNode}
+              </div>
+            </div>
+
             {/* Turn / Status Panel */}
-            <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
+            <div className="rounded-2xl border border-[#e2e2da] bg-white p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold text-[#9e761e]">
@@ -799,6 +863,13 @@ export default function PlayPage() {
                   >
                     <RotateCcw size={14} />
                     Play again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowResultModal(true)}
+                    className="rounded-lg border border-[#c9a24b] bg-[#fff8e6] px-3.5 py-2 text-xs font-semibold text-[#5c3e06] hover:bg-[#ffefc2]"
+                  >
+                    Show summary
                   </button>
                   {gameState.moveHistory.length > 0 && (
                     <button
@@ -1002,6 +1073,44 @@ export default function PlayPage() {
           </aside>
         </div>
       </div>
+
+      {showResultModal && gameState.status !== GAME_STATUS.ACTIVE && (
+        <GameResultModal
+          outcome={
+            gameState.status === GAME_STATUS.DRAW
+              ? "draw"
+              : mode === "local"
+              ? "local-win"
+              : gameState.winner === playerColor
+              ? "win"
+              : "loss"
+          }
+          winnerLabel={gameState.winner === PLAYERS.WHITE ? "White" : "Black"}
+          opponentLabel={mode === "ai" ? `Align It AI (${diffCfg.label})` : "Opponent"}
+          reason={gameState.resultReason || ""}
+          movesCount={gameState.moveHistory.length}
+          millsCount={
+            gameState.moveHistory.filter(
+              (m) =>
+                m.formedMill &&
+                (mode === "local" ? m.player === gameState.winner : m.player === playerColor)
+            ).length
+          }
+          onPlayAgain={() => startNewGame(mode, colorChoice, timeControlSec)}
+          onReviewReplay={
+            gameState.moveHistory.length > 0
+              ? () => {
+                  setShowResultModal(false);
+                  setReplayGame({
+                    difficulty: diffCfg.label,
+                    moveHistory: gameState.moveHistory,
+                  });
+                }
+              : undefined
+          }
+          onClose={() => setShowResultModal(false)}
+        />
+      )}
 
       {replayGame && (
         <ReplayModal game={replayGame} onClose={() => setReplayGame(null)} />

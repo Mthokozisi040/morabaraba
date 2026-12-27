@@ -7,6 +7,7 @@ import {
   BookOpen,
   Cpu,
   LayoutDashboard,
+  Megaphone,
   Menu,
   Puzzle,
   Trophy,
@@ -36,8 +37,11 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: "Account",
-    items: [{ href: "/profile", label: "Profile & Replays", icon: User }],
+    label: "Account & growth",
+    items: [
+      { href: "/promotions", label: "Promotions & Ads", icon: Megaphone },
+      { href: "/profile", label: "Profile & Replays", icon: User },
+    ],
   },
 ];
 
@@ -51,6 +55,7 @@ function resolvePageMeta(pathname) {
   if (pathname.startsWith("/players")) return { section: "Community", title: "Player Directory" };
   if (pathname.startsWith("/puzzles")) return { section: "Training", title: "Tactical Puzzles" };
   if (pathname.startsWith("/learn")) return { section: "Guide", title: "Learn Rules" };
+  if (pathname.startsWith("/promotions")) return { section: "Growth", title: "Promotions & Ads" };
   if (pathname.startsWith("/profile")) return { section: "Account", title: "Profile & Replays" };
   return { section: "Align It", title: "Morabaraba" };
 }
@@ -83,7 +88,7 @@ function isRouteActive(pathname, href) {
   return pathname === href || pathname?.startsWith(`${href}/`);
 }
 
-export default function AlignItShell({ children, title, subtitle }) {
+export default function AlignItShell({ children, title, subtitle, hideFooter = false }) {
   const pathname = usePathname();
   const { isLoaded, isSignedIn } = useAuth();
   const { user } = useUser();
@@ -226,7 +231,7 @@ export default function AlignItShell({ children, title, subtitle }) {
 
       {/* Workspace main column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[#e2e2da] bg-[#fafaf7]/90 px-4 backdrop-blur sm:h-16 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[#e2e2da] bg-[#fafaf7]/90 px-4 backdrop-blur sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -275,23 +280,26 @@ export default function AlignItShell({ children, title, subtitle }) {
 
         <main className="w-full min-w-0 flex-1 overflow-x-clip">{children}</main>
 
-        <footer className="mt-8 border-t border-[#e2e2da] bg-[#fafaf7]">
-          <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-3 px-4 py-5 text-xs text-[#5f5f59] sm:flex-row sm:items-center sm:px-6 lg:px-8">
-            <div>
-              <span className="font-[family-name:var(--font-plus-jakarta)] font-bold text-[#151515]">
-                Align It
-              </span>
-              <span className="mx-2 text-[#b8b8ae]" aria-hidden="true">·</span>
-              <span>Morabaraba. Connect. Strategize. Conquer.</span>
+        {!hideFooter && (
+          <footer className="mt-8 border-t border-[#e2e2da] bg-[#fafaf7]">
+            <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-3 px-4 py-5 text-xs text-[#5f5f59] sm:flex-row sm:items-center sm:px-6 lg:px-8">
+              <div>
+                <span className="font-[family-name:var(--font-plus-jakarta)] font-bold text-[#151515]">
+                  Align It
+                </span>
+                <span className="mx-2 text-[#b8b8ae]" aria-hidden="true">·</span>
+                <span>Morabaraba. Connect. Strategize. Conquer.</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-medium">
+                <Link href="/play" className="hover:text-[#151515]">Play Computer</Link>
+                <Link href="/lobby" className="hover:text-[#151515]">Online Lobby</Link>
+                <Link href="/leaderboards" className="hover:text-[#151515]">Leaderboards</Link>
+                <Link href="/promotions" className="hover:text-[#151515]">Promotions</Link>
+                <Link href="/learn" className="hover:text-[#151515]">Rules</Link>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-medium">
-              <Link href="/play" className="hover:text-[#151515]">Play Computer</Link>
-              <Link href="/lobby" className="hover:text-[#151515]">Online Lobby</Link>
-              <Link href="/leaderboards" className="hover:text-[#151515]">Leaderboards</Link>
-              <Link href="/learn" className="hover:text-[#151515]">Rules</Link>
-            </div>
-          </div>
-        </footer>
+          </footer>
+        )}
       </div>
     </div>
   );

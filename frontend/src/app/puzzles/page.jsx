@@ -302,6 +302,7 @@ export default function PuzzlesPage() {
               hintMove={hintMove}
               interactive={status !== "solved"}
               showCoords
+              maxWidthClass="max-w-[min(580px,100%)] lg:max-w-[min(560px,100%,max(440px,calc(100dvh-210px)))]"
               onNodeClick={handleNodeClick}
             />
 

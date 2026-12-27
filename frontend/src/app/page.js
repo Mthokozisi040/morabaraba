@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import AlignItShell from "../components/AlignItShell";
+import PromoStrip from "../components/PromoStrip";
 import { useAuth } from "../lib/auth";
 import { getLeaderboards, getMyProfile } from "../lib/api";
 import { loadGuestStats, loadSolvedPuzzles } from "../lib/guestStore";
@@ -364,6 +365,9 @@ export default function HomePage() {
             </section>
           </div>
         </div>
+
+        {/* Dedicated non-intrusive promotional section */}
+        <PromoStrip variant="showcase" maxItems={3} />
       </div>
     </AlignItShell>
   );
