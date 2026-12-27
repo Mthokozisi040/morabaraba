@@ -140,7 +140,8 @@ export default function MorabarabaBoard({
                 stroke="#f0c35e"
                 strokeWidth="9"
                 strokeLinecap="round"
-                strokeOpacity="0.65"
+                strokeOpacity="0.72"
+                className="animate-mill-pulse"
               />
             )}
 
@@ -279,6 +280,7 @@ export default function MorabarabaBoard({
                   {occupant && (
                     <g
                       filter="url(#pieceShadow)"
+                      className="animate-board-pop"
                       style={{
                         transform: isSelected ? "scale(1.1)" : "scale(1)",
                         transition: "transform 160ms cubic-bezier(0.16, 1, 0.3, 1)",
@@ -292,6 +294,7 @@ export default function MorabarabaBoard({
                           stroke={isSelected ? "#f5cf73" : "#e2b24d"}
                           strokeWidth={isSelected ? "4.5" : "3"}
                           strokeOpacity="0.95"
+                          className={isInMill ? "animate-mill-pulse" : undefined}
                         />
                       )}
 
@@ -304,6 +307,7 @@ export default function MorabarabaBoard({
                           stroke="#f87171"
                           strokeWidth="3.5"
                           strokeDasharray="7 5"
+                          className="animate-capture-ring"
                         />
                       )}
 

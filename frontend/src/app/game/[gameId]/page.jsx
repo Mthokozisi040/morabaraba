@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
+  Clock,
   Flag,
   Loader2,
   RefreshCw,
@@ -23,9 +24,11 @@ import {
   replayMoves,
 } from "morabaraba-game-engine";
 import { SignInButton, useAuth } from "../../../lib/auth";
+import { getOnlineGame } from "../../../lib/api";
 import { createSocket } from "../../../lib/socket";
 import { playSound } from "../../../lib/sound";
 import AlignItShell from "../../../components/AlignItShell";
+import GameClock from "../../../components/GameClock";
 import MorabarabaBoard from "../../../components/MorabarabaBoard";
 import ReplayModal, { formatMoveNotation } from "../../../components/ReplayModal";
 
@@ -44,8 +47,11 @@ export default function OnlineGamePage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [showReplay, setShowReplay] = useState(false);
   const [scrubberStep, setScrubberStep] = useState(null);
+  const [nowMs, setNowMs] = useState(null);
+  const [elapsedByColor, setElapsedByColor] = useState({ whiteMs: 0, blackMs: 0 });
   const socketRef = useRef(null);
   const soundEnabledRef = useRef(true);
+  const lastElapsedTickRef = useRef(null);
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -56,7 +62,24 @@ export default function OnlineGamePage() {
     let mounted = true;
     let socket;
 
+    async function loadInitialGame() {
+      try {
+        const res = await getOnlineGame(getToken, gameId);
+        if (!mounted || !res?.game) return;
+        setGame((prev) => prev || res.game);
+        if (res.playerColor) {
+          setPlayerColor((prev) => prev || res.playerColor);
+          setFlipped(res.playerColor === PLAYERS.BLACK);
+        }
+      } catch (err) {
+        if (mounted && (err.status === 403 || err.status === 404)) {
+          setErrorMsg(err.message || "Unable to load match.");
+        }
+      }
+    }
+
     async function connect() {
+      loadInitialGame();
       socket = await createSocket(getToken);
       if (!mounted) {
         socket.disconnect();
@@ -66,6 +89,7 @@ export default function OnlineGamePage() {
 
       socket.on("connect", () => {
         setSocketReady(true);
+        setErrorMsg("");
         socket.emit("game:join", { gameId });
       });
 
@@ -73,9 +97,15 @@ export default function OnlineGamePage() {
         setSocketReady(false);
       });
 
+      socket.on("connect_error", (err) => {
+        setSocketReady(false);
+        setErrorMsg(err?.message || "Could not connect to live match server.");
+      });
+
       socket.on("game:state", (payload) => {
         if (payload?.game) {
           setGame(payload.game);
+          setNowMs(Date.now());
           setSelectedPos(null);
           setScrubberStep(null);
           setErrorMsg("");
@@ -123,6 +153,32 @@ export default function OnlineGamePage() {
     };
   }, [isLoaded, isSignedIn, gameId, getToken]);
 
+  // Smooth client-side ticking synced to authoritative backend clocks
+  useEffect(() => {
+    if (!game || game.status !== GAME_STATUS.ACTIVE) {
+      lastElapsedTickRef.current = null;
+      return;
+    }
+
+    lastElapsedTickRef.current = Date.now();
+    const activeTurn = game.currentPlayer;
+
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const prev = lastElapsedTickRef.current ?? now;
+      const delta = Math.max(0, Math.min(now - prev, 1000));
+      lastElapsedTickRef.current = now;
+      setNowMs(now);
+      setElapsedByColor((curr) =>
+        activeTurn === PLAYERS.WHITE
+          ? { ...curr, whiteMs: curr.whiteMs + delta }
+          : { ...curr, blackMs: curr.blackMs + delta }
+      );
+    }, 200);
+
+    return () => clearInterval(timer);
+  }, [game]);
+
   const snapshots = useMemo(
     () => replayMoves(game?.moveHistory || []),
     [game]
@@ -140,6 +196,30 @@ export default function OnlineGamePage() {
       game.status === GAME_STATUS.ACTIVE &&
       game.currentPlayer === playerColor
   );
+
+  const liveClocks = useMemo(() => {
+    if (!game?.clocks) {
+      return { untimed: true, whiteMs: 0, blackMs: 0 };
+    }
+    const baseWhite = Math.max(0, Number(game.clocks.whiteMs ?? 0));
+    const baseBlack = Math.max(0, Number(game.clocks.blackMs ?? 0));
+    if (game.status !== GAME_STATUS.ACTIVE || !nowMs) {
+      return { untimed: false, whiteMs: baseWhite, blackMs: baseBlack };
+    }
+    const lastTick = Number(game.clocks.lastTickAt || nowMs);
+    const delta = Math.max(0, nowMs - lastTick);
+    return {
+      untimed: false,
+      whiteMs:
+        game.currentPlayer === PLAYERS.WHITE
+          ? Math.max(0, baseWhite - delta)
+          : baseWhite,
+      blackMs:
+        game.currentPlayer === PLAYERS.BLACK
+          ? Math.max(0, baseBlack - delta)
+          : baseBlack,
+    };
+  }, [game, nowMs]);
 
   const legalMoves = useMemo(() => {
     if (!game || !isMyTurn) return [];
@@ -164,7 +244,10 @@ export default function OnlineGamePage() {
   }, [game]);
 
   function emitAction(action) {
-    if (!socketRef.current) return;
+    if (!socketRef.current || !socketRef.current.connected) {
+      setErrorMsg("Still reconnecting to the match server. Please try again in a moment.");
+      return;
+    }
     // Never send board state — send ONLY the requested action to the authoritative server
     socketRef.current.emit("game:move", { gameId, action });
   }
@@ -209,7 +292,7 @@ export default function OnlineGamePage() {
 
   if (!isLoaded) {
     return (
-      <AlignItShell>
+      <AlignItShell title="Online Board" subtitle="Live Match">
         <div className="flex min-h-[60vh] items-center justify-center">
           <Loader2 className="animate-spin text-[#244634]" size={28} />
         </div>
@@ -219,7 +302,7 @@ export default function OnlineGamePage() {
 
   if (!isSignedIn) {
     return (
-      <AlignItShell>
+      <AlignItShell title="Online Board" subtitle="Live Match">
         <section className="mx-auto max-w-xl px-5 py-20 text-center">
           <h1 className="font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold">
             Sign in to join this match
@@ -244,7 +327,7 @@ export default function OnlineGamePage() {
 
   if (!game) {
     return (
-      <AlignItShell>
+      <AlignItShell title="Online Board" subtitle="Live Match">
         <div className="mx-auto max-w-2xl px-5 py-20 text-center">
           {errorMsg ? (
             <>
@@ -270,16 +353,23 @@ export default function OnlineGamePage() {
     );
   }
 
+  const topColor = flipped ? PLAYERS.WHITE : PLAYERS.BLACK;
+  const bottomColor = flipped ? PLAYERS.BLACK : PLAYERS.WHITE;
+  const clockActive = game.status === GAME_STATUS.ACTIVE && scrubberStep === null;
+  const timeControlLabel = game.timeControl
+    ? `${Math.round(game.timeControl / 60)} min`
+    : "Untimed";
+
   return (
-    <AlignItShell>
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8 lg:px-8">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e2da] pb-4 sm:mb-6 sm:gap-4">
+    <AlignItShell title={`Match ${gameId}`} subtitle="Live Match">
+      <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
+        <div className="animate-enter mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e2da] pb-4 sm:gap-4">
           <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
             <Link
               href="/lobby"
-              className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-[#5f5f59] hover:text-[#151515]"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#e2e2da] bg-white px-3 py-1.5 text-xs font-semibold text-[#151515] hover:border-[#c9a24b]"
             >
-              <ArrowLeft size={16} />
+              <ArrowLeft size={14} />
               Lobby
             </Link>
             <div className="min-w-0">
@@ -288,8 +378,9 @@ export default function OnlineGamePage() {
               </h1>
               <p className="text-xs text-[#5f5f59]">
                 {socketReady ? "Real-time connected" : "Reconnecting…"} ·{" "}
-                {connectedPlayers} player{connectedPlayers === 1 ? "" : "s"} in room · Playing as{" "}
-                <span className="capitalize font-semibold">{playerColor}</span>
+                {connectedPlayers} player{connectedPlayers === 1 ? "" : "s"} in room ·{" "}
+                {timeControlLabel} · Playing as{" "}
+                <span className="capitalize font-semibold">{playerColor || "spectator"}</span>
               </p>
             </div>
           </div>
@@ -323,8 +414,35 @@ export default function OnlineGamePage() {
           </div>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-8">
-          <div className="min-w-0">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
+          <div className="animate-enter animate-enter-delay-1 mx-auto w-full max-w-[620px] min-w-0 space-y-3 lg:mx-0 lg:max-w-none">
+            <div className="mx-auto w-full max-w-[min(600px,100%)]">
+              <GameClock
+                label={topColor === playerColor ? "You" : "Opponent"}
+                subtitle={topColor}
+                color={topColor}
+                remainingMs={
+                  topColor === PLAYERS.WHITE
+                    ? liveClocks.whiteMs
+                    : liveClocks.blackMs
+                }
+                elapsedMs={
+                  topColor === PLAYERS.WHITE
+                    ? elapsedByColor.whiteMs
+                    : elapsedByColor.blackMs
+                }
+                untimed={liveClocks.untimed}
+                isActive={clockActive && game.currentPlayer === topColor}
+                isExpired={
+                  !liveClocks.untimed &&
+                  game.resultReason === "timeout" &&
+                  game.winner !== topColor
+                }
+                piecesRemaining={displayGame.piecesRemaining?.[topColor] ?? 0}
+                piecesOnBoard={displayGame.piecesOnBoard?.[topColor] ?? 0}
+              />
+            </div>
+
             <MorabarabaBoard
               board={displayGame.board}
               currentPlayer={displayGame.currentPlayer}
@@ -339,19 +457,52 @@ export default function OnlineGamePage() {
               flipped={flipped}
               onNodeClick={handleNodeClick}
             />
+
+            <div className="mx-auto w-full max-w-[min(600px,100%)]">
+              <GameClock
+                label={bottomColor === playerColor ? "You" : "Opponent"}
+                subtitle={bottomColor}
+                color={bottomColor}
+                remainingMs={
+                  bottomColor === PLAYERS.WHITE
+                    ? liveClocks.whiteMs
+                    : liveClocks.blackMs
+                }
+                elapsedMs={
+                  bottomColor === PLAYERS.WHITE
+                    ? elapsedByColor.whiteMs
+                    : elapsedByColor.blackMs
+                }
+                untimed={liveClocks.untimed}
+                isActive={clockActive && game.currentPlayer === bottomColor}
+                isExpired={
+                  !liveClocks.untimed &&
+                  game.resultReason === "timeout" &&
+                  game.winner !== bottomColor
+                }
+                piecesRemaining={displayGame.piecesRemaining?.[bottomColor] ?? 0}
+                piecesOnBoard={displayGame.piecesOnBoard?.[bottomColor] ?? 0}
+              />
+            </div>
           </div>
 
-          <aside className="min-w-0 space-y-4">
+          <aside className="animate-enter animate-enter-delay-2 min-w-0 space-y-4">
             <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
-              <p className="text-xs font-semibold text-[#9e761e]">
-                {game.status === GAME_STATUS.ACTIVE
-                  ? game.pendingCapture
-                    ? "Capture required"
-                    : canPlayerFly(game, game.currentPlayer)
-                    ? "Flying phase"
-                    : `${game.phase} phase`
-                  : "Match ended"}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#9e761e]">
+                  {game.status === GAME_STATUS.ACTIVE
+                    ? game.pendingCapture
+                      ? "Capture required"
+                      : canPlayerFly(game, game.currentPlayer)
+                      ? "Flying phase"
+                      : `${game.phase} phase`
+                    : "Match ended"}
+                </p>
+                <span className="inline-flex items-center gap-1 font-[family-name:var(--font-jetbrains-mono)] text-xs tabular-nums text-[#5f5f59]">
+                  <Clock size={12} />
+                  {timeControlLabel}
+                </span>
+              </div>
               <h2 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-lg font-bold">
                 {game.status === GAME_STATUS.ACTIVE
                   ? isMyTurn
@@ -395,28 +546,6 @@ export default function OnlineGamePage() {
             </div>
 
             <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
-              <h3 className="mb-3 text-xs font-semibold text-[#5f5f59]">
-                Pieces count
-              </h3>
-              <div className="space-y-2 text-xs font-[family-name:var(--font-jetbrains-mono)] tabular-nums">
-                <div className="flex justify-between">
-                  <span>White</span>
-                  <span>
-                    Hand {displayGame.piecesRemaining?.white ?? 0} · Board{" "}
-                    {displayGame.piecesOnBoard?.white ?? 0}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Black</span>
-                  <span>
-                    Hand {displayGame.piecesRemaining?.black ?? 0} · Board{" "}
-                    {displayGame.piecesOnBoard?.black ?? 0}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-[#5f5f59]">
                   Move history
@@ -443,10 +572,16 @@ export default function OnlineGamePage() {
                       className={`flex w-full justify-between rounded px-2 py-1 text-xs font-[family-name:var(--font-jetbrains-mono)] tabular-nums transition-colors ${
                         scrubberStep === idx + 1
                           ? "bg-[#244634] font-semibold text-white"
-                          : "text-[#151515] hover:bg-[#f5f5f0]"
+                          : "text-[#151515] hover:bg-[#f4f4ee]"
                       }`}
                     >
-                      <span className={scrubberStep === idx + 1 ? "text-white/75" : "text-[#5f5f59]"}>
+                      <span
+                        className={
+                          scrubberStep === idx + 1
+                            ? "text-white/75"
+                            : "text-[#5f5f59]"
+                        }
+                      >
                         {idx + 1}. {m.player === "white" ? "W" : "B"}
                       </span>
                       <span>{formatMoveNotation(m)}</span>

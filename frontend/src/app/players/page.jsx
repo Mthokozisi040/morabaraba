@@ -62,16 +62,16 @@ export default function PlayersPage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
-        <div className="flex flex-col justify-between gap-5 border-b border-[#e2e2da] pb-6 sm:gap-6 sm:pb-8 md:flex-row md:items-end">
+      <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
+        <div className="animate-enter flex flex-col justify-between gap-4 border-b border-[#e2e2da] pb-5 md:flex-row md:items-end">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
+            <p className="text-xs font-semibold text-[#9e761e]">
               Community
             </p>
-            <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+            <h1 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-3xl">
               Player directory
             </h1>
-            <p className="mt-2 max-w-2xl text-sm text-[#5f5f59] sm:text-base">
+            <p className="mt-1.5 max-w-2xl text-sm text-[#5f5f59]">
               Browse active Morabaraba players, compare Elo ratings and match records, and head to the lobby to issue a challenge.
             </p>
           </div>
@@ -114,9 +114,17 @@ export default function PlayersPage() {
         )}
 
         {loading ? (
-          <p className="py-12 text-sm text-[#5f5f59]">Loading players...</p>
-        ) : (
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="space-y-3 rounded-2xl border border-[#e2e2da] bg-white p-6">
+                <div className="skeleton-shimmer h-5 w-36 rounded" />
+                <div className="skeleton-shimmer h-3 w-24 rounded" />
+                <div className="skeleton-shimmer mt-4 h-10 w-full rounded" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="animate-enter animate-enter-delay-1 mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {displayedPlayers.map((p) => {
               const total = Number(p.games_played || 0);
               const wins = Number(p.wins || 0);
@@ -124,7 +132,7 @@ export default function PlayersPage() {
               return (
                 <div
                   key={p.id || p.username}
-                  className="flex flex-col justify-between rounded-xl border border-[#e2e2da] bg-white p-6"
+                  className="card-interactive flex flex-col justify-between rounded-2xl border border-[#e2e2da] bg-white p-6"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">

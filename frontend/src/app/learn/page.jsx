@@ -58,16 +58,16 @@ const DIAGRAMS = {
 export default function LearnPage() {
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
         {/* Hero Header */}
-        <div className="border-b border-[#e2e2da] pb-6 sm:pb-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
+        <div className="animate-enter border-b border-[#e2e2da] pb-6">
+          <p className="text-xs font-semibold text-[#9e761e]">
             Rules & strategy guide
           </p>
-          <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+          <h1 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-3xl">
             Master the art of Morabaraba
           </h1>
-          <p className="mt-3 max-w-2xl text-base leading-relaxed text-[#5f5f59]">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#5f5f59] sm:text-base">
             Morabaraba is a traditional Southern African strategy game played on three concentric squares with 24 intersections and 12 pieces per player. Form rows of three — called mills — to capture your opponent&apos;s stones and control the board.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">

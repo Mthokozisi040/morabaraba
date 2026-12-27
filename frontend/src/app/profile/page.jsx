@@ -195,12 +195,12 @@ export default function ProfilePage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
-        <div className="border-b border-[#e2e2da] pb-6 sm:pb-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
+      <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
+        <div className="animate-enter border-b border-[#e2e2da] pb-5">
+          <p className="text-xs font-semibold text-[#9e761e]">
             Account & stats
           </p>
-          <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+          <h1 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-3xl">
             {profile?.display_name || profile?.username || "Player profile"}
           </h1>
           <p className="mt-1 text-sm text-[#5f5f59]">
@@ -215,7 +215,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Stat Strip */}
-        <section className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="animate-enter animate-enter-delay-1 mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-[#e2e2da] bg-white p-5">
             <p className="text-xs font-medium text-[#5f5f59]">Online Elo rating</p>
             <p className="mt-2 font-[family-name:var(--font-jetbrains-mono)] text-3xl font-bold tabular-nums text-[#244634]">

@@ -49,7 +49,7 @@ export default function PublicPlayerProfilePage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
         <Link
           href="/players"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5f5f59] hover:text-[#151515]"
@@ -59,7 +59,14 @@ export default function PublicPlayerProfilePage() {
         </Link>
 
         {loading ? (
-          <p className="py-16 text-sm text-[#5f5f59]">Loading player profile...</p>
+          <div className="mt-6 space-y-5">
+            <div className="skeleton-shimmer h-16 w-64 rounded-xl" />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="skeleton-shimmer h-28 rounded-2xl" />
+              ))}
+            </div>
+          </div>
         ) : error || !player ? (
           <div className="mt-8 rounded-2xl border border-[#e2e2da] bg-white p-8 text-center">
             <h1 className="font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#151515]">
@@ -77,12 +84,12 @@ export default function PublicPlayerProfilePage() {
           </div>
         ) : (
           <>
-            <div className="mt-6 flex flex-col justify-between gap-6 border-b border-[#e2e2da] pb-8 md:flex-row md:items-end">
+            <div className="animate-enter mt-6 flex flex-col justify-between gap-6 border-b border-[#e2e2da] pb-6 md:flex-row md:items-end">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
+                <p className="text-xs font-semibold text-[#9e761e]">
                   Player profile
                 </p>
-                <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+                <h1 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-3xl">
                   {player.display_name || player.username}
                 </h1>
                 <p className="mt-1 text-sm text-[#5f5f59]">

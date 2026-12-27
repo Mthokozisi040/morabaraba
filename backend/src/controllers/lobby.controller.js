@@ -1,4 +1,10 @@
 const lobbyService = require("../services/lobby.service");
+const { sanitizePublicUser } = require("../services/user.service");
+const {
+  notifyUser,
+  getOnlinePlayers,
+  getOnlineClerkUserIds,
+} = require("../socket/lobby.socket");
 
 const {
   successResponse,
@@ -29,8 +35,28 @@ function handleError(res, error) {
 
 async function getLobby(req, res, next) {
   try {
-    const data = await lobbyService.getLobbyData(req.clerkUserId);
-    return successResponse(res, data);
+    const [data, onlinePlayers] = await Promise.all([
+      lobbyService.getLobbyData(req.clerkUserId),
+      getOnlinePlayers(req.clerkUserId),
+    ]);
+    return successResponse(res, {
+      ...data,
+      user: sanitizePublicUser(data.user),
+      onlinePlayers,
+      totalOnline: getOnlineClerkUserIds().length,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getOnline(req, res, next) {
+  try {
+    const onlinePlayers = await getOnlinePlayers(req.clerkUserId);
+    return successResponse(res, {
+      onlinePlayers,
+      totalOnline: getOnlineClerkUserIds().length,
+    });
   } catch (error) {
     next(error);
   }
@@ -48,8 +74,6 @@ async function searchPlayers(req, res, next) {
   }
 }
 
-const { notifyUser } = require("../socket/lobby.socket");
-
 async function createChallenge(req, res) {
   try {
     const challenge = await lobbyService.createChallenge({
@@ -60,14 +84,20 @@ async function createChallenge(req, res) {
       timeControlSeconds: req.body?.timeControlSeconds ?? null,
     });
 
-    const io = req.app.get("io");
     const targetClerkId =
       challenge.challenged_clerk_user_id || req.body?.opponentClerkUserId;
+
+    const safeChallenge = { ...challenge };
+    delete safeChallenge.challenged_clerk_user_id;
+
+    const io = req.app.get("io");
     if (io && targetClerkId) {
-      notifyUser(io, targetClerkId, "lobby:challenge", { challenge });
+      notifyUser(io, targetClerkId, "lobby:challenge", {
+        challenge: safeChallenge,
+      });
     }
 
-    return successResponse(res, { challenge }, 201);
+    return successResponse(res, { challenge: safeChallenge }, 201);
   } catch (error) {
     return handleError(res, error);
   }
@@ -80,13 +110,30 @@ async function acceptChallenge(req, res) {
       req.clerkUserId
     );
 
+    const safePayload = {
+      challengeId: result.challengeId,
+      game: { gameId: result.game.gameId },
+      challenger: sanitizePublicUser(result.challenger),
+      challenged: sanitizePublicUser(result.challenged),
+    };
+
     const io = req.app.get("io");
     if (io && result?.challenger?.clerk_user_id) {
-      notifyUser(io, result.challenger.clerk_user_id, "lobby:challenge:accepted", result);
-      notifyUser(io, result.challenged.clerk_user_id, "lobby:challenge:accepted", result);
+      notifyUser(
+        io,
+        result.challenger.clerk_user_id,
+        "lobby:challenge:accepted",
+        safePayload
+      );
+      notifyUser(
+        io,
+        result.challenged.clerk_user_id,
+        "lobby:challenge:accepted",
+        safePayload
+      );
     }
 
-    return successResponse(res, result);
+    return successResponse(res, safePayload);
   } catch (error) {
     return handleError(res, error);
   }
@@ -113,7 +160,11 @@ async function declineChallenge(req, res) {
       }
     }
 
-    return successResponse(res, { challenge });
+    const safeChallenge = { ...challenge };
+    delete safeChallenge.challengerClerkUserId;
+    delete safeChallenge.challengedClerkUserId;
+
+    return successResponse(res, { challenge: safeChallenge });
   } catch (error) {
     return handleError(res, error);
   }
@@ -140,7 +191,11 @@ async function cancelChallenge(req, res) {
       }
     }
 
-    return successResponse(res, { challenge });
+    const safeChallenge = { ...challenge };
+    delete safeChallenge.challengerClerkUserId;
+    delete safeChallenge.challengedClerkUserId;
+
+    return successResponse(res, { challenge: safeChallenge });
   } catch (error) {
     return handleError(res, error);
   }
@@ -150,22 +205,34 @@ async function joinMatchmaking(req, res) {
   try {
     const result = await lobbyService.joinMatchmaking({
       clerkUserId: req.clerkUserId,
-      timeControlSeconds: req.body.timeControlSeconds ?? null,
-      colorPreference: req.body.colorPreference || "random",
+      timeControlSeconds: req.body?.timeControlSeconds ?? null,
+      colorPreference: req.body?.colorPreference || "random",
     });
+
+    const safeResponse = {
+      queue: result.queue,
+      match: result.match
+        ? {
+            game: { gameId: result.match.game.gameId },
+            firstUser: sanitizePublicUser(result.match.firstUser),
+            secondUser: sanitizePublicUser(result.match.secondUser),
+          }
+        : null,
+    };
 
     const io = req.app.get("io");
     if (io && result?.match?.game) {
       const { firstUser, secondUser, game } = result.match;
+      const matchPayload = { game: { gameId: game.gameId } };
       if (firstUser?.clerk_user_id) {
-        notifyUser(io, firstUser.clerk_user_id, "lobby:match-found", { game });
+        notifyUser(io, firstUser.clerk_user_id, "lobby:match-found", matchPayload);
       }
       if (secondUser?.clerk_user_id) {
-        notifyUser(io, secondUser.clerk_user_id, "lobby:match-found", { game });
+        notifyUser(io, secondUser.clerk_user_id, "lobby:match-found", matchPayload);
       }
     }
 
-    return successResponse(res, result, 201);
+    return successResponse(res, safeResponse, 201);
   } catch (error) {
     return handleError(res, error);
   }
@@ -173,15 +240,8 @@ async function joinMatchmaking(req, res) {
 
 async function leaveMatchmaking(req, res) {
   try {
-    const result =
-      await lobbyService.leaveMatchmaking(
-        req.clerkUserId
-      );
-
-    return successResponse(
-      res,
-      result
-    );
+    const result = await lobbyService.leaveMatchmaking(req.clerkUserId);
+    return successResponse(res, result);
   } catch (error) {
     return handleError(res, error);
   }
@@ -189,6 +249,7 @@ async function leaveMatchmaking(req, res) {
 
 module.exports = {
   getLobby,
+  getOnline,
   searchPlayers,
   createChallenge,
   acceptChallenge,

@@ -5,6 +5,7 @@ const {
   getOrCreateUser,
   findUserById,
   findUserByUsername,
+  sanitizePublicUser,
 } = require("./user.service");
 
 const {
@@ -152,11 +153,16 @@ async function createChallenge({
     throw error;
   }
 
+  const normalizedTimeControl =
+    timeControlSeconds === null || timeControlSeconds === undefined || timeControlSeconds === ""
+      ? null
+      : Number(timeControlSeconds);
+
   const challenge = await repository.createChallenge({
     challengerUserId: challenger.id,
     challengedUserId: challenged.id,
     colorPreference,
-    timeControlSeconds,
+    timeControlSeconds: normalizedTimeControl,
   });
 
   await createNotification({
@@ -164,7 +170,7 @@ async function createChallenge({
     type: "challenge",
     title: `Challenge from ${challenger.display_name || challenger.username}`,
     body: `${colorPreference} colors · ${
-      timeControlSeconds ? `${timeControlSeconds / 60} min` : "Unlimited"
+      normalizedTimeControl ? `${normalizedTimeControl / 60} min` : "Unlimited"
     }.`,
     link: "/lobby",
   });
@@ -422,7 +428,6 @@ async function searchPlayers(
     `
       SELECT
         u.id,
-        u.clerk_user_id,
         u.username,
         u.display_name,
         u.country,
@@ -456,7 +461,7 @@ async function searchPlayers(
     ]
   );
 
-  return result.rows;
+  return (result.rows || []).map(sanitizePublicUser);
 }
 
 async function joinMatchmaking({
@@ -483,97 +488,87 @@ async function joinMatchmaking({
   const rating =
     ratingResult.rows[0]?.rating || 1200;
 
-  const queue =
-    await repository.addToMatchmaking({
-      userId: user.id,
-      rating,
-      searchRange: 100,
-      timeControlSeconds,
-      colorPreference,
-    });
+  const normalizedTimeControl =
+    timeControlSeconds === null || timeControlSeconds === undefined || timeControlSeconds === ""
+      ? null
+      : Number(timeControlSeconds);
 
-  const match =
-    await findAndCreateMatch(user);
+  const queue = await repository.addToMatchmaking({
+    userId: user.id,
+    rating,
+    searchRange: 500,
+    timeControlSeconds: normalizedTimeControl,
+    colorPreference,
+  });
+
+  const match = await findAndCreateMatch(user);
 
   return {
-    queue,
+    queue: match ? null : queue,
     match,
   };
 }
 
 async function findAndCreateMatch(user) {
-  const client = await pool.connect();
+  const currentQueue = await repository.getQueueEntry(user.id);
+  if (!currentQueue || currentQueue.status !== "searching") {
+    return null;
+  }
+
+  // Prefer matching within rating band; widen automatically after waiting 10s
+  const joinedMs = currentQueue.joined_at ? Date.parse(currentQueue.joined_at) : Date.now();
+  const waitedSec = Math.max(0, (Date.now() - joinedMs) / 1000);
+  const effectiveRange = Math.max(
+    Number(currentQueue.search_range) || 500,
+    waitedSec >= 10 ? 2000 : 500
+  );
+
+  let candidate = await repository.findMatchCandidate({
+    userId: user.id,
+    rating: currentQueue.rating,
+    searchRange: effectiveRange,
+    timeControlSeconds: currentQueue.time_control_seconds,
+    colorPreference: currentQueue.color_preference,
+  });
+
+  // Fallback: match any waiting player in the same time control if still unmatched
+  if (!candidate) {
+    candidate = await repository.findMatchCandidate({
+      userId: user.id,
+      rating: currentQueue.rating,
+      searchRange: 5000,
+      timeControlSeconds: currentQueue.time_control_seconds,
+      colorPreference: currentQueue.color_preference,
+    });
+  }
+
+  if (!candidate) {
+    return null;
+  }
+
+  await repository.markMatched(user.id, candidate.user_id);
 
   try {
-    await client.query("BEGIN");
+    const firstUser = await findUserById(user.id);
+    const secondUser = await findUserById(candidate.user_id);
 
-    const currentQueue =
-      await repository.getQueueEntry(user.id);
-
-    if (!currentQueue) {
-      await client.query("COMMIT");
-
-      return null;
-    }
-
-    const candidate =
-      await repository.findMatchCandidate({
-        userId: user.id,
-        rating: currentQueue.rating,
-        searchRange: currentQueue.search_range,
-        timeControlSeconds:
-          currentQueue.time_control_seconds,
-        colorPreference:
-          currentQueue.color_preference,
-      });
-
-    if (!candidate) {
-      await client.query("COMMIT");
-
-      return null;
-    }
-
-    await repository.markMatched(
-      user.id,
-      candidate.user_id
+    const firstColor = chooseMatchColor(
+      currentQueue.color_preference,
+      candidate.color_preference
     );
 
-    const firstUser =
-      await findUserById(user.id);
+    const game = await createGame({
+      gameId: generateGameId(),
+      creatorClerkUserId: firstUser.clerk_user_id,
+      opponentClerkUserId: secondUser.clerk_user_id,
+      creatorColor: firstColor,
+      timeControl: currentQueue.time_control_seconds,
+      gameType: "rated",
+    });
 
-    const secondUser =
-      await findUserById(candidate.user_id);
+    const gameRecord = await findGameDatabaseRecord(game.gameId);
 
-    const firstColor =
-      chooseMatchColor(
-        currentQueue.color_preference,
-        candidate.color_preference
-      );
-
-    const game =
-      await createGame({
-        gameId: generateGameId(),
-        creatorClerkUserId:
-          firstUser.clerk_user_id,
-        opponentClerkUserId:
-          secondUser.clerk_user_id,
-        creatorColor: firstColor,
-        timeControl:
-          currentQueue.time_control_seconds,
-        gameType: "rated",
-      });
-
-    const gameRecord =
-      await findGameDatabaseRecord(
-        game.gameId
-      );
-
-    await repository.clearMatchedUsers(
-      user.id,
-      candidate.user_id
-    );
-
-    await client.query("COMMIT");
+    await repository.clearMatchedUsers(user.id, candidate.user_id);
 
     return {
       game,
@@ -582,10 +577,15 @@ async function findAndCreateMatch(user) {
       gameRecord,
     };
   } catch (error) {
-    await client.query("ROLLBACK");
+    // Re-queue both users if match creation fails
+    await repository.addToMatchmaking({
+      userId: user.id,
+      rating: currentQueue.rating,
+      searchRange: currentQueue.search_range,
+      timeControlSeconds: currentQueue.time_control_seconds,
+      colorPreference: currentQueue.color_preference,
+    }).catch(() => {});
     throw error;
-  } finally {
-    client.release();
   }
 }
 

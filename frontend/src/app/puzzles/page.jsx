@@ -234,17 +234,17 @@ export default function PuzzlesPage() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-5 sm:py-10 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
         {/* Header */}
-        <div className="flex flex-col justify-between gap-5 border-b border-[#e2e2da] pb-6 sm:gap-6 sm:pb-8 md:flex-row md:items-end">
+        <div className="animate-enter flex flex-col justify-between gap-4 border-b border-[#e2e2da] pb-5 md:flex-row md:items-end">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9e761e]">
+            <p className="text-xs font-semibold text-[#9e761e]">
               Tactical training
             </p>
-            <h1 className="mt-2 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-4xl">
+            <h1 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight text-[#151515] sm:text-3xl">
               Morabaraba puzzles
             </h1>
-            <p className="mt-2 max-w-2xl text-base text-[#5f5f59]">
+            <p className="mt-1.5 max-w-2xl text-sm text-[#5f5f59]">
               Sharpen diagonal rays, protected-mill captures, sliding threats, and three-piece flying escapes. Progress saves automatically in your browser.
             </p>
           </div>
@@ -265,7 +265,7 @@ export default function PuzzlesPage() {
           </div>
         </div>
 
-        <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+        <div className="animate-enter animate-enter-delay-1 mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
           {/* Board arena */}
           <div className="min-w-0">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">

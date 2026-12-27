@@ -131,13 +131,14 @@ router.get(
        * Make sure this authenticated
        * user is actually a player.
        */
-      getPlayerColor(
+      const playerColor = getPlayerColor(
         game,
         req.clerkUserId
       );
 
       res.json({
         success: true,
+        playerColor,
         game,
       });
     } catch (error) {

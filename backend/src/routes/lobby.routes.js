@@ -17,6 +17,11 @@ router.get(
 );
 
 router.get(
+  "/online",
+  controller.getOnline
+);
+
+router.get(
   "/players/search",
   controller.searchPlayers
 );

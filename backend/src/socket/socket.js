@@ -2,7 +2,19 @@ const { Server } = require("socket.io");
 const { verifyToken } = require("@clerk/backend");
 const env = require("../config/env");
 const registerGameSocket = require("./game.socket");
-const { registerLobbySocket } = require("./lobby.socket");
+const {
+  registerLobbySocket,
+  unregisterLobbySocket,
+} = require("./lobby.socket");
+
+function isAllowedOrigin(origin, allowedOrigins) {
+  if (!origin) return true;
+  return (
+    allowedOrigins.includes(origin) ||
+    /^https?:\/\/localhost(:\d+)?$/.test(origin) ||
+    /^https:\/\/[a-z0-9.-]+\.run\.app$/.test(origin)
+  );
+}
 
 function createSocketServer(httpServer) {
   const allowedOrigins = env.corsOrigins
@@ -13,19 +25,14 @@ function createSocketServer(httpServer) {
   const io = new Server(httpServer, {
     cors: {
       origin(origin, callback) {
-        if (
-          !origin ||
-          allowedOrigins.includes(origin) ||
-          /^https?:\/\/localhost(:\d+)?$/.test(origin) ||
-          /^https:\/\/[a-z0-9.-]+\.run\.app$/.test(origin)
-        ) {
+        if (isAllowedOrigin(origin, allowedOrigins)) {
           return callback(null, true);
         }
         return callback(new Error("Origin is not allowed by CORS."));
       },
       credentials: true,
     },
-    transports: ["websocket", "polling"],
+    transports: ["polling", "websocket"],
   });
 
   const hasClerkSecret = Boolean(env.clerkSecretKey);
@@ -51,8 +58,13 @@ function createSocketServer(httpServer) {
         secretKey: env.clerkSecretKey,
       };
 
-      if (allowedOrigins.length) {
-        options.authorizedParties = allowedOrigins;
+      const socketOrigin = socket.handshake.headers?.origin || "";
+      const authorizedParties = new Set(allowedOrigins);
+      if (socketOrigin && isAllowedOrigin(socketOrigin, allowedOrigins)) {
+        authorizedParties.add(socketOrigin);
+      }
+      if (authorizedParties.size > 0) {
+        options.authorizedParties = Array.from(authorizedParties);
       }
 
       const verifiedToken = await verifyToken(token, options);
@@ -80,6 +92,10 @@ function createSocketServer(httpServer) {
 
     registerLobbySocket(io, socket);
     registerGameSocket(io, socket);
+
+    socket.on("disconnect", () => {
+      unregisterLobbySocket(io, socket);
+    });
   });
 
   console.log("[SOCKET] Socket.IO server initialized.");

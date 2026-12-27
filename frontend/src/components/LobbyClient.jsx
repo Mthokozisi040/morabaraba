@@ -40,6 +40,9 @@ export default function LobbyClient() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [socketConnected, setSocketConnected] = useState(false);
+  const [socketError, setSocketError] = useState("");
+  const [onlinePlayers, setOnlinePlayers] = useState([]);
+  const [totalOnline, setTotalOnline] = useState(1);
   const [error, setError] = useState("");
   const [activePanel, setActivePanel] = useState(null);
   const [search, setSearch] = useState("");
@@ -57,6 +60,12 @@ export default function LobbyClient() {
         getNotifications(getToken).catch(() => ({ data: { notifications: [] } })),
       ]);
       setLobby(lobbyRes.data);
+      if (Array.isArray(lobbyRes.data?.onlinePlayers)) {
+        setOnlinePlayers(lobbyRes.data.onlinePlayers);
+      }
+      if (typeof lobbyRes.data?.totalOnline === "number") {
+        setTotalOnline(lobbyRes.data.totalOnline);
+      }
       setNotifications(notifRes.data?.notifications || []);
     } catch (err) {
       setError(err.message || "Unable to load lobby.");
@@ -110,10 +119,39 @@ export default function LobbyClient() {
           socket.disconnect();
           return;
         }
-        socket.on("connect", () => setSocketConnected(true));
+        socket.on("connect", () => {
+          setSocketConnected(true);
+          setSocketError("");
+          socket.emit("lobby:refresh");
+        });
         socket.on("disconnect", () => setSocketConnected(false));
-        socket.on("lobby:state", (data) => setLobby(data));
-        socket.on("lobby:connected", () => socket.emit("lobby:refresh"));
+        socket.on("connect_error", (err) => {
+          setSocketConnected(false);
+          setSocketError(err?.message || "Real-time connection unavailable.");
+        });
+        socket.on("lobby:state", (data) => {
+          setLobby(data);
+          if (Array.isArray(data?.onlinePlayers)) {
+            setOnlinePlayers(data.onlinePlayers);
+          }
+          if (typeof data?.totalOnline === "number") {
+            setTotalOnline(data.totalOnline);
+          }
+        });
+        socket.on("lobby:online-users", (payload) => {
+          if (Array.isArray(payload?.onlinePlayers)) {
+            setOnlinePlayers(payload.onlinePlayers);
+          }
+          if (typeof payload?.totalOnline === "number") {
+            setTotalOnline(payload.totalOnline);
+          }
+        });
+        socket.on("lobby:connected", (payload) => {
+          if (typeof payload?.totalOnline === "number") {
+            setTotalOnline(payload.totalOnline);
+          }
+          socket.emit("lobby:refresh");
+        });
         socket.on("lobby:challenge", () => loadLobby());
         socket.on("lobby:challenge:updated", () => loadLobby());
         socket.on("lobby:challenge:accepted", (payload) => {
@@ -128,8 +166,9 @@ export default function LobbyClient() {
             router.push(`/game/${payload.game.gameId}`);
           }
         });
-      } catch {
+      } catch (err) {
         setSocketConnected(false);
+        setSocketError(err?.message || "Real-time connection unavailable.");
       }
     }
 
@@ -155,12 +194,12 @@ export default function LobbyClient() {
   }
 
   async function handleChallenge() {
-    if (!selectedPlayer) return;
+    if (!selectedPlayer?.username) return;
     try {
       setBusy(true);
       setError("");
       await createChallenge(getToken, {
-        opponentClerkUserId: selectedPlayer.clerk_user_id,
+        opponentUsername: selectedPlayer.username,
         colorPreference,
         timeControlSeconds: timeControl,
       });
@@ -174,6 +213,13 @@ export default function LobbyClient() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function openChallengeForPlayer(player) {
+    setSelectedPlayer(player);
+    setSearch(player.username || "");
+    setPlayers([player]);
+    setActivePanel("challenge");
   }
 
   async function handleAccept(challengeId) {
@@ -360,7 +406,7 @@ export default function LobbyClient() {
 
   return (
     <AlignItShell>
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-8 lg:px-8 lg:py-10">
+      <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
         {error && (
           <div className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <span className="min-w-0">{error}</span>
@@ -371,18 +417,32 @@ export default function LobbyClient() {
         )}
 
         {/* Welcome header */}
-        <section className="mb-6 rounded-2xl bg-[#244634] p-5 text-white sm:mb-8 sm:p-7 lg:p-9">
+        <section className="animate-enter mb-6 rounded-2xl bg-[#244634] p-5 text-white sm:mb-7 sm:p-7">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div>
-              <p className="text-xs font-medium text-[#e9c878]">
-                {socketConnected ? "Live multiplayer connected" : "Connecting to match server…"}
+              <p className="inline-flex items-center gap-2 text-xs font-medium text-[#e9c878]">
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full ${
+                    socketConnected
+                      ? "bg-[#6ee7b7] animate-pulse"
+                      : socketError
+                      ? "bg-red-400"
+                      : "bg-[#e9c878]"
+                  }`}
+                />
+                {socketConnected
+                  ? `Live multiplayer connected · ${totalOnline} player${totalOnline === 1 ? "" : "s"} online`
+                  : socketError
+                  ? `Connection issue: ${socketError}`
+                  : "Connecting to match server…"}
               </p>
-              <h1 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-3xl font-bold tracking-tight lg:text-4xl">
+              <h1 className="mt-1 font-[family-name:var(--font-plus-jakarta)] text-2xl font-bold tracking-tight sm:text-3xl">
                 {displayName}
               </h1>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-white/75">
+              <p className="mt-2 max-w-xl text-sm leading-6 text-white/80">
                 Start quick matchmaking, challenge another player, or resume an
-                active match. All online moves are validated on the server.
+                active match. All online moves and clocks are validated on the server.
               </p>
             </div>
 
@@ -571,6 +631,45 @@ export default function LobbyClient() {
           </section>
         )}
 
+        <section className="mb-8">
+          <SectionTitle title="Players online now" count={onlinePlayers.length} />
+          {onlinePlayers.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#d4d4ca] bg-white/60 px-6 py-8 text-center">
+              <p className="font-semibold text-[#151515]">
+                No other players are in the lobby right now
+              </p>
+              <p className="mt-1 text-sm text-[#5f5f59]">
+                Share your Align It link with a friend to play live, or search any member to send a challenge.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {onlinePlayers.map((player) => (
+                <div
+                  key={player.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#e2e2da] bg-white p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[#151515]">
+                      {player.display_name || player.username}
+                    </p>
+                    <p className="truncate text-xs text-[#5f5f59]">
+                      @{player.username} · Rating {player.rating || 1200}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openChallengeForPlayer(player)}
+                    className="shrink-0 rounded-lg bg-[#244634] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1b3628]"
+                  >
+                    Challenge
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <section>
           <SectionTitle title="Active games" count={activeGames.length} />
           {activeGames.length === 0 ? (
@@ -645,7 +744,7 @@ function ActionCard({ icon: Icon, title, text, onClick, href, loading }) {
     return (
       <Link
         href={href}
-        className="group rounded-2xl border border-[#e2e2da] bg-white p-6 transition-colors hover:border-[#c9a24b]"
+        className="card-interactive group rounded-2xl border border-[#e2e2da] bg-white p-6"
       >
         {inner}
       </Link>
@@ -657,7 +756,7 @@ function ActionCard({ icon: Icon, title, text, onClick, href, loading }) {
       type="button"
       onClick={onClick}
       disabled={loading}
-      className="group rounded-2xl border border-[#e2e2da] bg-white p-6 text-left transition-colors hover:border-[#c9a24b] disabled:opacity-60"
+      className="card-interactive group rounded-2xl border border-[#e2e2da] bg-white p-6 text-left disabled:opacity-60"
     >
       {inner}
     </button>
