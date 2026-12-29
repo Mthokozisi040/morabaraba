@@ -28,6 +28,7 @@ import { getOnlineGame } from "../../../lib/api";
 import { createSocket } from "../../../lib/socket";
 import { playSound } from "../../../lib/sound";
 import AlignItShell from "../../../components/AlignItShell";
+import AdSlot from "../../../components/AdSlot";
 import GameClock from "../../../components/GameClock";
 import GameResultModal from "../../../components/GameResultModal";
 import LastMoveBanner from "../../../components/LastMoveBanner";
@@ -673,6 +674,11 @@ export default function OnlineGamePage() {
                   ))
                 )}
               </div>
+            </div>
+
+            {/* Dedicated ad slot below move history — never over the board */}
+            <div className="pt-1">
+              <AdSlot placement="gameplaySidebar" />
             </div>
           </aside>
         </div>

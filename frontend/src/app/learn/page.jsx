@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen, Shield, Compass, Sparkles } from "lucide-react";
 import AlignItShell from "../../components/AlignItShell";
+import AdSlot from "../../components/AdSlot";
 import MorabarabaBoard from "../../components/MorabarabaBoard";
 
 const DIAGRAMS = {
@@ -124,8 +125,13 @@ export default function LearnPage() {
           </div>
         </section>
 
+        {/* Responsive in-content advertisement between rules sections */}
+        <div className="mt-10 sm:mt-12">
+          <AdSlot placement="learn" />
+        </div>
+
         {/* Illustrated Lessons */}
-        <section className="mt-14 space-y-14">
+        <section className="mt-10 space-y-14 sm:mt-12">
           {/* Lesson 1 */}
           <div className="grid items-center gap-6 border-t border-[#e2e2da] pt-8 sm:gap-8 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
             <div className="min-w-0">

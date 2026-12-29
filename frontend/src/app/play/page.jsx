@@ -30,6 +30,7 @@ import {
   replayMoves,
 } from "morabaraba-game-engine";
 import AlignItShell from "../../components/AlignItShell";
+import AdSlot from "../../components/AdSlot";
 import GameClock from "../../components/GameClock";
 import GameResultModal from "../../components/GameResultModal";
 import LastMoveBanner from "../../components/LastMoveBanner";
@@ -1070,6 +1071,11 @@ export default function PlayPage() {
                 )}
               </div>
             )}
+
+            {/* Dedicated ad slot below move history & stats — never over the board */}
+            <div className="pt-1">
+              <AdSlot placement="gameplaySidebar" />
+            </div>
           </aside>
         </div>
       </div>

@@ -294,7 +294,7 @@ export default function AlignItShell({ children, title, subtitle, hideFooter = f
                 <Link href="/play" className="hover:text-[#151515]">Play Computer</Link>
                 <Link href="/lobby" className="hover:text-[#151515]">Online Lobby</Link>
                 <Link href="/leaderboards" className="hover:text-[#151515]">Leaderboards</Link>
-                <Link href="/promotions" className="hover:text-[#151515]">Promotions</Link>
+                <Link href="/promotions" className="hover:text-[#151515]">Ads & privacy</Link>
                 <Link href="/learn" className="hover:text-[#151515]">Rules</Link>
               </div>
             </div>

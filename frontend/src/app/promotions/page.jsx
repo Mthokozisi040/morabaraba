@@ -13,9 +13,18 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import AlignItShell from "../../components/AlignItShell";
+import { useAdContext } from "../../components/AdProvider";
+import {
+  AD_PLACEMENTS,
+  getEnvAdConfig,
+  loadAdOverrides,
+  resetAdOverrides,
+  saveAdOverrides,
+} from "../../lib/adsConfig";
 import {
   AD_FORMATS,
   DEFAULT_PROMOTIONS,
@@ -39,6 +48,9 @@ const EMPTY_FORM = {
 };
 
 export default function PromotionsPage() {
+  const { consent, setConsent } = useAdContext();
+  const envAd = getEnvAdConfig();
+  const [adOverrides, setAdOverrides] = useState({ masterEnabled: null, placements: {} });
   const [promos, setPromos] = useState(DEFAULT_PROMOTIONS);
   const [form, setForm] = useState(EMPTY_FORM);
   const [showForm, setShowForm] = useState(false);
@@ -49,8 +61,46 @@ export default function PromotionsPage() {
   useEffect(() => {
     Promise.resolve().then(() => {
       setPromos(loadPromotions());
+      setAdOverrides(loadAdOverrides());
     });
   }, []);
+
+  const effectiveMasterAds =
+    typeof adOverrides.masterEnabled === "boolean"
+      ? adOverrides.masterEnabled
+      : envAd.enabled;
+
+  const placementList = Object.values(AD_PLACEMENTS);
+  const enabledPlacementCount = effectiveMasterAds
+    ? placementList.filter((p) => adOverrides.placements?.[p.id] !== false).length
+    : 0;
+
+  function handleToggleMasterAds() {
+    const next = { ...adOverrides, masterEnabled: !effectiveMasterAds };
+    setAdOverrides(next);
+    saveAdOverrides(next);
+    showToast(
+      !effectiveMasterAds
+        ? "Advertising placements enabled across eligible pages."
+        : "All advertising placements paused."
+    );
+  }
+
+  function handleTogglePlacement(placementId) {
+    const currentlyOn = adOverrides.placements?.[placementId] !== false;
+    const next = {
+      ...adOverrides,
+      placements: { ...adOverrides.placements, [placementId]: !currentlyOn },
+    };
+    setAdOverrides(next);
+    saveAdOverrides(next);
+  }
+
+  function handleResetAdControls() {
+    const reset = resetAdOverrides();
+    setAdOverrides(reset);
+    showToast("Ad controls reset to environment defaults.");
+  }
 
   const activePromos = useMemo(
     () => promos.filter((p) => p.active),
@@ -183,25 +233,162 @@ export default function PromotionsPage() {
                 Zero interruptions during active gameplay
               </h2>
               <p className="mt-1 text-xs leading-5 text-[#36493d]">
-                Promotions never appear on Play Computer, live Online Match boards, or Tactical Puzzles. Visitors see them only here, on the Overview promotions strip, and in the bottom slot of Leaderboards (which can also be hidden).
+                Advertisements never cover the Morabaraba board, timers, move history controls, or navigation. Placements stay strictly in dedicated zones with reserved space to prevent layout shifts.
               </p>
             </div>
           </div>
 
           <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
-            <p className="text-xs font-medium text-[#5f5f59]">Active campaigns</p>
+            <p className="text-xs font-medium text-[#5f5f59]">Active ad slots</p>
             <p className="mt-1.5 font-[family-name:var(--font-jetbrains-mono)] text-2xl font-bold tabular-nums text-[#244634]">
-              {activePromos.length} / {promos.length}
+              {enabledPlacementCount} / {placementList.length}
             </p>
-            <p className="mt-1 text-xs text-[#5f5f59]">Shown in dedicated sections</p>
+            <p className="mt-1 text-xs text-[#5f5f59]">
+              {effectiveMasterAds ? "Master switch on" : "All ads paused"}
+            </p>
           </div>
 
           <div className="rounded-2xl border border-[#e2e2da] bg-white p-5">
-            <p className="text-xs font-medium text-[#5f5f59]">Placement zones</p>
-            <p className="mt-1.5 font-[family-name:var(--font-jetbrains-mono)] text-2xl font-bold tabular-nums text-[#151515]">
-              3
+            <p className="text-xs font-medium text-[#5f5f59]">Ad network status</p>
+            <p className="mt-1.5 font-[family-name:var(--font-plus-jakarta)] text-xl font-bold text-[#151515]">
+              {envAd.isAdSenseConfigured ? "AdSense Live" : "House Fallback"}
             </p>
-            <p className="mt-1 text-xs text-[#5f5f59]">Overview · Leaderboards · Promotions</p>
+            <p className="mt-1 text-xs text-[#5f5f59]">
+              {envAd.isAdSenseConfigured
+                ? envAd.testMode
+                  ? "Test mode active"
+                  : "Configured via env vars"
+                : "Set env vars to activate"}
+            </p>
+          </div>
+        </section>
+
+        {/* Centralized AdSense Monetisation Controls */}
+        <section className="animate-enter animate-enter-delay-1 rounded-2xl border border-[#e2e2da] bg-white p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eeeee7] pb-4">
+            <div className="flex items-start gap-2.5">
+              <SlidersHorizontal size={18} className="mt-0.5 shrink-0 text-[#9e761e]" />
+              <div>
+                <h2 className="font-[family-name:var(--font-plus-jakarta)] text-base font-bold text-[#151515]">
+                  Centralized advertising controls
+                </h2>
+                <p className="text-xs text-[#5f5f59]">
+                  Switch Google AdSense placements on or off across the platform without editing individual pages. Publisher and slot IDs are read strictly from environment variables.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetAdControls}
+                className="whitespace-nowrap rounded-lg border border-[#d6d6cd] bg-white px-3 py-1.5 text-xs font-semibold text-[#151515] hover:border-[#c9a24b]"
+              >
+                Use env defaults
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleMasterAds}
+                aria-pressed={effectiveMasterAds}
+                className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  effectiveMasterAds
+                    ? "bg-[#244634] text-white hover:bg-[#1b3628]"
+                    : "border border-[#d6d6cd] bg-[#fafaf7] text-[#151515] hover:border-[#c9a24b]"
+                }`}
+              >
+                {effectiveMasterAds ? "Ads enabled" : "Ads paused"}
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {placementList.map((slot) => {
+              const isSlotOn =
+                effectiveMasterAds && adOverrides.placements?.[slot.id] !== false;
+              return (
+                <div
+                  key={slot.id}
+                  className="flex items-start justify-between gap-3 rounded-xl border border-[#e5e5dc] bg-[#fafaf7] p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#151515]">{slot.label}</p>
+                    <p className="mt-0.5 text-xs leading-4 text-[#5f5f59]">
+                      {slot.description}
+                    </p>
+                    <p className="mt-2 font-[family-name:var(--font-jetbrains-mono)] text-[10px] text-[#75756d]">
+                      {slot.slotEnv ? "AdSense slot bound" : "Fallback house promo"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!effectiveMasterAds}
+                    aria-pressed={isSlotOn}
+                    onClick={() => handleTogglePlacement(slot.id)}
+                    className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-40 ${
+                      isSlotOn
+                        ? "bg-[#244634] text-white"
+                        : "border border-[#d6d6cd] bg-white text-[#5f5f59]"
+                    }`}
+                  >
+                    {isSlotOn ? "On" : "Off"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#eeeee7] pt-4 text-xs">
+            <div className="text-[#5f5f59]">
+              <span className="font-semibold text-[#151515]">Your ad consent: </span>
+              <span>
+                {consent === "accepted"
+                  ? "Ads accepted"
+                  : consent === "essential"
+                  ? "Essential only (ads hidden)"
+                  : "Not chosen yet"}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setConsent("accepted");
+                  showToast("Advertising preference saved: ads accepted.");
+                }}
+                className={`rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                  consent === "accepted"
+                    ? "bg-[#244634] text-white"
+                    : "border border-[#d6d6cd] bg-white text-[#151515] hover:bg-[#fafaf7]"
+                }`}
+              >
+                Accept ads
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConsent("essential");
+                  showToast("Advertising preference saved: essential only.");
+                }}
+                className={`rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                  consent === "essential"
+                    ? "bg-[#244634] text-white"
+                    : "border border-[#d6d6cd] bg-white text-[#151515] hover:bg-[#fafaf7]"
+                }`}
+              >
+                Essential only
+              </button>
+              {consent !== "unset" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConsent("unset");
+                    showToast("Advertising consent preference reset.");
+                  }}
+                  className="text-[#5f5f59] hover:text-[#151515] hover:underline"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
         </section>
 

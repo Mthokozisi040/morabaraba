@@ -1080,43 +1080,120 @@ function createInMemoryPool() {
   };
 }
 
-let pool;
+let activePool;
+let pgPool = null;
+let usingMemoryFallback = isMockDatabase;
+
+const isLocalDatabaseUrl = /@(?:localhost|127\.0\.0\.1|\:\:1)(?::|\/|$)/i.test(
+  env.databaseUrl || ""
+);
 
 if (isMockDatabase) {
-  pool = createInMemoryPool();
+  activePool = createInMemoryPool();
 } else {
-  pool = new Pool({
+  pgPool = new Pool({
     connectionString: env.databaseUrl,
-    ssl: {
-      rejectUnauthorized: false,
-    },
+    ssl: isLocalDatabaseUrl
+      ? false
+      : {
+          rejectUnauthorized: false,
+        },
     max: 10,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 10000,
+    connectionTimeoutMillis: 25000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   });
 
-  pool.on("connect", () => {
+  pgPool.on("connect", () => {
     console.log("[DATABASE] PostgreSQL client connected.");
   });
 
-  pool.on("error", (error) => {
-    console.error("[DATABASE] Unexpected PostgreSQL pool error:", error);
+  pgPool.on("error", (error) => {
+    console.error("[DATABASE] Unexpected PostgreSQL pool error:", error.message || error);
   });
+
+  activePool = pgPool;
+}
+
+const pool = {
+  query: (...args) => activePool.query(...args),
+  connect: (...args) => activePool.connect(...args),
+  end: (...args) => activePool.end(...args),
+  on: (...args) => activePool.on(...args),
+};
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getDatabaseMode() {
+  if (isMockDatabase) return "memory";
+  if (usingMemoryFallback) return "memory-fallback";
+  return "postgres";
 }
 
 async function testDatabaseConnection() {
-  const result = await pool.query("SELECT NOW() AS current_time");
-  return result.rows[0];
+  if (isMockDatabase) {
+    const result = await activePool.query("SELECT NOW() AS current_time");
+    return result.rows[0];
+  }
+
+  const maxAttempts = Number(process.env.DB_CONNECT_RETRIES) || 3;
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const result = await pgPool.query("SELECT NOW() AS current_time");
+      usingMemoryFallback = false;
+      activePool = pgPool;
+      return result.rows[0];
+    } catch (error) {
+      lastError = error;
+      console.warn(
+        `[DATABASE] Connection attempt ${attempt}/${maxAttempts} failed: ${error.message}`
+      );
+      if (attempt < maxAttempts) {
+        await sleep(attempt * 1500);
+      }
+    }
+  }
+
+  const allowFallback =
+    env.nodeEnv !== "production" ||
+    String(process.env.ALLOW_MEMORY_FALLBACK || "").toLowerCase() === "true";
+
+  if (allowFallback) {
+    console.warn(
+      "[DATABASE] Could not reach PostgreSQL after retries. Falling back to in-memory store for this session."
+    );
+    console.warn(
+      "[DATABASE] Tip: Wake your Neon database in the Neon dashboard, check firewall/VPN access to port 5432, or use the pooled Neon URL (-pooler)."
+    );
+    if (pgPool) {
+      pgPool.end().catch(() => {});
+      pgPool = null;
+    }
+    usingMemoryFallback = true;
+    activePool = createInMemoryPool();
+    const fallbackResult = await activePool.query("SELECT NOW() AS current_time");
+    return fallbackResult.rows[0];
+  }
+
+  throw lastError;
 }
 
 async function closeDatabaseConnection() {
-  await pool.end();
+  if (activePool && typeof activePool.end === "function") {
+    await activePool.end();
+  }
   console.log("[DATABASE] Connection pool closed.");
 }
 
 module.exports = {
   pool,
   isMockDatabase,
+  getDatabaseMode,
   testDatabaseConnection,
   closeDatabaseConnection,
   DEFAULT_TOURNAMENTS,

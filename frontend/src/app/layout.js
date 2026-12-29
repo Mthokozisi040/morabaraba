@@ -1,6 +1,7 @@
 import "./globals.css";
 import { Plus_Jakarta_Sans, DM_Sans, JetBrains_Mono } from "next/font/google";
 import { ClerkProvider } from "../lib/auth";
+import AdProvider from "../components/AdProvider";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -38,7 +39,7 @@ export default function RootLayout({ children }) {
         className={`${plusJakarta.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
       >
         <body className="font-[family-name:var(--font-dm-sans)] antialiased">
-          {children}
+          <AdProvider>{children}</AdProvider>
         </body>
       </html>
     </ClerkProvider>

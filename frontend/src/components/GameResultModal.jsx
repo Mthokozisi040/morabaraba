@@ -10,6 +10,7 @@ import {
   X,
   HeartHandshake,
 } from "lucide-react";
+import AdSlot from "./AdSlot";
 
 const CONFETTI_PIECES = [
   { left: "6%", color: "#e9c878", size: 8, drift: "24px", spin: "520deg", dur: "2.3s", delay: "0s" },
@@ -272,6 +273,10 @@ export default function GameResultModal({
           >
             Inspect final board
           </button>
+
+          <div className="mt-4 border-t border-[#e2e2da] pt-3">
+            <AdSlot placement="results" />
+          </div>
         </div>
       </div>
     </div>

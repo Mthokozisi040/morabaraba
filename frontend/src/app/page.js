@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import AlignItShell from "../components/AlignItShell";
+import AdSlot from "../components/AdSlot";
 import PromoStrip from "../components/PromoStrip";
 import { useAuth } from "../lib/auth";
 import { getLeaderboards, getMyProfile } from "../lib/api";
@@ -365,6 +366,9 @@ export default function HomePage() {
             </section>
           </div>
         </div>
+
+        {/* Responsive AdSense / house banner outside core cards */}
+        <AdSlot placement="home" />
 
         {/* Dedicated non-intrusive promotional section */}
         <PromoStrip variant="showcase" maxItems={3} />

@@ -30,6 +30,7 @@ import {
 } from "../lib/api";
 import { createSocket } from "../lib/socket";
 import AlignItShell from "./AlignItShell";
+import AdSlot from "./AdSlot";
 
 export default function LobbyClient() {
   const router = useRouter();
@@ -721,6 +722,10 @@ export default function LobbyClient() {
             onClose={() => setActivePanel(null)}
           />
         )}
+
+        <div className="mt-10 border-t border-[#e2e2da] pt-6">
+          <AdSlot placement="lobby" />
+        </div>
       </div>
     </AlignItShell>
   );

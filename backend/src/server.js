@@ -5,6 +5,7 @@ const app = require("./app");
 const env = require("./config/env");
 
 const {
+  getDatabaseMode,
   testDatabaseConnection,
   closeDatabaseConnection,
 } = require("./config/database");
@@ -30,7 +31,7 @@ async function startServer() {
     await testDatabaseConnection();
 
     console.log(
-      "[DATABASE] Database ready."
+      `[DATABASE] Database ready (mode: ${getDatabaseMode()}).`
     );
 
     server = httpServer.listen(

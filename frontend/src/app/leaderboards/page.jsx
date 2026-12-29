@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import AlignItShell from "../../components/AlignItShell";
+import AdSlot from "../../components/AdSlot";
 import PromoStrip from "../../components/PromoStrip";
 import { useAuth, SignInButton } from "../../lib/auth";
 import {
@@ -703,6 +704,8 @@ export default function LeaderboardsPage() {
             )
           )}
         </div>
+
+        <AdSlot placement="leaderboards" />
 
         <PromoStrip variant="compact" maxItems={1} />
       </div>
