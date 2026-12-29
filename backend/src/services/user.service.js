@@ -262,6 +262,7 @@ async function findUserById(
 /*
  * Find user by username.
  */
+
 async function findUserByUsername(username) {
   const result = await pool.query(
     `
